@@ -24,7 +24,7 @@
 (function () {
   "use strict";
 
-  var BUILD = "milo-v35";
+  var BUILD = "milo-v36";
   var UPDATE_TRIES_KEY = "bigsix.updateTries";   // must be set before the check below uses it
 
   // Every file carries the same build stamp. If they disagree, the browser has
@@ -216,10 +216,12 @@
   var readOnly = false;
 
   var RECOVER_KEY = "milo.recover";     // stored data that couldn't be read
-  // The data as it was before the latest data version (v6). A new key per
-  // version: a copy is never replaced, so "milo.pre5" (the v4 data, on devices
-  // that had it) would otherwise block this one. That older copy is left alone.
-  var PRE_UPDATE_KEY = "milo.pre6";
+  // The data as it was before the latest data version (v9). A new key per
+  // version: a copy is never replaced, so an older one ("milo.pre6", the v5
+  // data; "milo.pre5", the v4 data) would otherwise block this one. (v7 and v8
+  // kept "milo.pre6" by mistake, so it stayed the copy from before v6.) The
+  // older copies are left alone.
+  var PRE_UPDATE_KEY = "milo.pre9";
 
   function loadState() {
     var raw = null;
@@ -304,13 +306,17 @@
   // log (TRAINING.gymIndex), built at most once between two changes: every
   // change goes through saveState() or refresh(), and both drop it. Nothing
   // else may call TRAINING.gymIndex — or once per row it would be slow.
-  var gymIdx = null;
+  var gymIdx = null, homeIdxC = null;
   function gym() { return gymIdx || (gymIdx = TRAINING.gymIndex(state.log)); }
+  // The same for the sessions with weights done at home: their records are
+  // home bests, kept apart from the gym's.
+  function homeIdx() { return homeIdxC || (homeIdxC = TRAINING.gymIndex(state.log, "home")); }
 
   // Returns true when the write actually landed. (User-initiated saves always
   // proceed; only the automatic boot-time write is suppressed after a bad load.)
   function saveState() {
     gymIdx = null;
+    homeIdxC = null;
     planCache = undefined;
     if (readOnly) { showBanner("newer"); return false; }
     try {
@@ -1188,7 +1194,7 @@
     return change === 0 ? "Same as " + dayYear(ts) : signed(change, unit) + " since " + dayYear(ts);
   }
   // A record is one mark everywhere: the trophy, with words for a screen reader.
-  var TROPHY = "&#127942;", SCALES = "&#9878;&#65039;";
+  var TROPHY = "&#127942;", SCALES = "&#9878;&#65039;", MEDAL = "&#127941;", GOAL = "&#127919;";
   // (Not ico(): its right margin would open a gap before a comma after it.)
   function recMark() { return '<span aria-hidden="true">' + TROPHY + '</span><span class="visually-hidden">, a record</span>'; }
   function fmtSets(n) { return TRAINING.fmtSets(n); }
@@ -1264,7 +1270,7 @@
                       once. A device with nothing on it at its first launch
                       is given NEWS straight away and never sees it.
        milo.come      "done" once "Coming from another device?" is answered. */
-  var WHATSNEW_KEY = "milo.whatsnew", COME_KEY = "milo.come", NEWS = "v35";
+  var WHATSNEW_KEY = "milo.whatsnew", COME_KEY = "milo.come", NEWS = "v36";
   // Dismissed in this page view: holds even where the flag can't be stored.
   var newsSeen = false;
   function flag(key) { try { return localStorage.getItem(key); } catch (e) { return null; } }
@@ -1514,6 +1520,181 @@
   // done at home, this week against the last, and the weeks so far. Only
   // home sessions, set against each other: never against the gym's.
   var HOME_WEEKS = 8;
+  /* ---------- A weekly goal at home ---------- */
+
+  // The goal (settings.homeGoal, synced) counted for this week, Monday to
+  // Sunday: only while training at home, where the home card shows it.
+  // null with no goal or at the gym.
+  var GOAL_MET_KEY = "milo.goalMet";   // per device: the week and goal last cheered
+  function goalNow() {
+    var g = state.settings.homeGoal;
+    return g && homeMode() ? TRAINING.goalWeek(g, state.log, nowMs(), nowMs()) : null;
+  }
+  function goalMetKey() { return dateStr(TRAINING.weekStart(nowMs())) + "|" + JSON.stringify(state.settings.homeGoal); }
+  // "4 training days a week", "Pull-up: 100 reps a week", "10,000 kg moved
+  // at home a week". short: without "a week".
+  function goalText(g, short) {
+    if (!g) return "";
+    var tail = short ? "" : " a week";
+    if (g.k === "days") return g.n + (g.n === 1 ? " training day" : " training days") + tail;
+    if (g.k === "reps") return exName(g.ex) + ": " + fmtInt(g.n) + " reps" + tail;
+    return fmtInt(g.n) + " kg moved at home" + tail;
+  }
+  // "2 of 4 days", "64 of 100 reps", "6,420 of 10,000 kg". gw: goalWeek().
+  function goalNum(gw) {
+    var unit = gw.k === "days" ? (gw.n === 1 ? " day" : " days") : (gw.k === "reps" ? " reps" : " kg");
+    return fmtInt(gw.done) + " of " + fmtInt(gw.n) + unit;
+  }
+  // What is left, and the days of the week left to do it in (today too).
+  function goalSub(gw, now) {
+    if (gw.met) return "Met. Anything more is a bonus.";
+    var left = 7 - ((new Date(now).getDay() + 6) % 7);
+    var more = gw.k === "days" ? gw.left + (gw.left === 1 ? " more training day" : " more training days")
+      : (gw.k === "reps" ? fmtInt(gw.left) + " more reps" : fmtInt(gw.left) + " kg more");
+    return more + " \u00b7 " + (left === 1 ? "today is the last day of the week" : left + " days left this week, today too");
+  }
+  // The goal's line on the home card: what, how far, what is left.
+  function goalRowHTML(now) {
+    var g = state.settings.homeGoal, gw = goalNow();
+    if (!g || !gw) return '<button class="linkbtn" id="homeGoalBtn" type="button">' + ico(GOAL) + "Set a weekly goal &#8250;</button>";
+    var pct = Math.min(100, Math.round(gw.done / gw.n * 100));
+    return '<button class="goalrow' + (gw.met ? " met" : "") + '" id="homeGoalBtn" type="button">' +
+      '<span class="gl-top"><span class="gl-name">' + ico(GOAL) + esc(goalText(g)) + "</span>" +
+      '<span class="gl-num">' + (gw.met ? "&#10003; " : "") + esc(goalNum(gw)) + "</span></span>" +
+      '<span class="gl-bar" aria-hidden="true"><span style="width:' + pct + '%"></span></span>' +
+      '<span class="gl-sub">' + esc(goalSub(gw, now)) + "</span></button>";
+  }
+
+  // The goal sheet: one goal a week, of three kinds. goalDraft holds what is
+  // being chosen until Save.
+  var GOAL_STEP = { days: 1, reps: 10, kg: 500 }, GOAL_MIN = { days: 1, reps: 10, kg: 500 }, GOAL_TOP = { days: 7, reps: 10000, kg: 1000000 };
+  var goalDraft = null;
+  function goalDefault(k) {
+    if (k === "days") return { k: "days", n: 4, ex: null };
+    if (k === "reps") {
+      var list = goalExercises();
+      return { k: "reps", n: 100, ex: list.indexOf("pullup_std") !== -1 ? "pullup_std" : (list[0] || "pullup_std") };
+    }
+    // Kilos: last week's at home, rounded up to the next 1,000; else 10,000.
+    var weeks = TRAINING.movedWeeks(state.log, nowMs(), 2, "home"), last = weeks.length ? weeks[0].kg : 0;
+    return { k: "kg", n: last > 0 ? Math.max(1000, Math.ceil(last / 1000) * 1000) : 10000, ex: null };
+  }
+  // The exercises a reps goal can be about: counted in reps (not timed),
+  // in use — logged in the last 4 weeks, the most sets first — then the
+  // home plan's, then push-ups, pull-ups and dips.
+  function goalExercises() {
+    var since = MODEL.addDays(MODEL.startOfDay(nowMs()), -28).getTime(), n = {}, out = [];
+    state.log.forEach(function (e) {
+      if (e.kind === "gym" && e.ts >= since && Array.isArray(e.sets)) n[e.exId] = (n[e.exId] || 0) + e.sets.length;
+    });
+    var add = function (id) {
+      var ex = TRAINING.exercise(id);
+      if (!ex || ex.timed || ex.del || ex.retired || out.indexOf(id) !== -1) return;
+      out.push(id);
+    };
+    Object.keys(n).sort(function (a, b) { return (n[b] - n[a]) || (a < b ? -1 : 1); }).forEach(add);
+    var p = gymPlan();
+    if (p) p.days.forEach(function (d) { d.exercises.forEach(add); });
+    ["pushup_std", "pullup_std", "dips"].forEach(add);
+    return out;
+  }
+  function openGoal() {
+    var g = state.settings.homeGoal;
+    goalDraft = g ? { k: g.k, n: g.n, ex: g.ex } : goalDefault("days");
+    pushView({ t: "goal" });
+  }
+  function goalSoFar(d) {
+    var gw = TRAINING.goalWeek(MODEL.sanitizeHomeGoal(d), state.log, nowMs(), nowMs());
+    return gw ? "This week so far: " + goalNum(gw) + (gw.met ? " \u2713" : "") + "." : "";
+  }
+  function goalPaneHTML() {
+    var d = goalDraft || goalDefault("days"), g = state.settings.homeGoal;
+    var chip = function (k, label) {
+      return '<button class="chip' + (d.k === k ? " sel" : "") + '" type="button" data-goalk="' + k + '" aria-pressed="' + (d.k === k) + '">' + label + "</button>";
+    };
+    var label = d.k === "days" ? "Training days a week" : (d.k === "reps" ? "Reps a week" : "Kilos a week");
+    var exSel = "";
+    if (d.k === "reps") {
+      var list = goalExercises();
+      if (d.ex && list.indexOf(d.ex) === -1 && TRAINING.exercise(d.ex)) list.unshift(d.ex);
+      exSel = '<label class="vlab" for="goalEx">Exercise</label><select id="goalEx" class="qdate">' +
+        list.map(function (id) { return '<option value="' + esc(id) + '"' + (id === d.ex ? " selected" : "") + ">" + esc(exName(id)) + "</option>"; }).join("") + "</select>";
+    }
+    var what = d.k === "days" ? "Any day you train counts: at home, at the gym, a skills session."
+      : (d.k === "reps" ? "Every counted set of that exercise this week, wherever you do it."
+        : "Reps &#215; kg of your home sessions, as on the Kilos moved card.");
+    return sheetHead({ title: ico(GOAL) + "Weekly goal", sub: "On Today while you train at home" }) +
+      '<div class="sheet-body volinfo goalpane">' +
+      "<p>One goal for each week, Monday to Sunday. Milo counts it as you log, and the week in review says how it went.</p>" +
+      '<div class="chips" role="group" aria-label="Goal" style="--area:var(--accent)">' +
+      chip("days", "Training days") + chip("reps", "Reps of one exercise") + chip("kg", "Kilos moved") + "</div>" +
+      '<p class="hint">' + what + "</p>" + exSel +
+      '<div class="volrow"><span class="vlab" id="goalNL">' + label + "</span>" +
+      '<span class="stepper"><button type="button" class="stepbtn" data-goaln="-1" aria-label="' + GOAL_STEP[d.k] + ' less"' + (d.n <= GOAL_MIN[d.k] ? ' aria-disabled="true"' : "") + ">&#8722;</button>" +
+      '<input class="stepval" type="text" inputmode="numeric" id="goalN" value="' + esc(String(d.n)) + '" aria-labelledby="goalNL">' +
+      '<button type="button" class="stepbtn" data-goaln="1" aria-label="' + GOAL_STEP[d.k] + ' more"' + (d.n >= GOAL_TOP[d.k] ? ' aria-disabled="true"' : "") + ">&#43;</button></span></div>" +
+      '<p class="hint" id="goalSoFar" aria-live="polite">' + esc(goalSoFar(d)) + "</p>" +
+      "</div>" +
+      '<div class="sheet-foot' + (g ? " gymfoot" : "") + '">' + (g ? '<button type="button" class="btn wide" id="goalOffBtn">No goal</button>' : "") +
+      '<button type="button" class="btn primary wide" id="goalSaveBtn">' + ico(GOAL) + "Save goal</button></div>";
+  }
+  function wireGoal(sheet) {
+    var d = goalDraft;
+    if (!d) return;
+    var soFar = function () { var el = $("#goalSoFar", sheet); if (el) el.textContent = goalSoFar(d); };
+    sheet.querySelectorAll("[data-goalk]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var k = b.getAttribute("data-goalk");
+        if (k === d.k) return;
+        goalDraft = goalDefault(k);
+        renderSheet();
+        focusIn($("#sheet"), '[data-goalk="' + k + '"]');
+      });
+    });
+    sheet.querySelectorAll("[data-goaln]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var dir = Number(b.getAttribute("data-goaln")), st = GOAL_STEP[d.k];
+        var next = dir > 0 ? Math.floor(d.n / st + 1e-9) * st + st : Math.ceil(d.n / st - 1e-9) * st - st;
+        d.n = Math.max(GOAL_MIN[d.k], Math.min(GOAL_TOP[d.k], next));
+        renderSheet();
+        focusIn($("#sheet"), '[data-goaln="' + dir + '"]');
+      });
+    });
+    var nIn = $("#goalN", sheet);
+    if (nIn) nIn.addEventListener("change", function () {
+      var n = Math.round(Number(String(nIn.value).replace(/[\s,.']/g, "")));
+      if (!isFinite(n) || n < 1 || n > GOAL_TOP[d.k]) { toast("Between 1 and " + fmtInt(GOAL_TOP[d.k])); nIn.value = String(d.n); return; }
+      d.n = n;
+      soFar();
+    });
+    var exIn = $("#goalEx", sheet);
+    if (exIn) exIn.addEventListener("change", function () { d.ex = exIn.value; soFar(); });
+    var save = $("#goalSaveBtn", sheet);
+    if (save) save.addEventListener("click", function () {
+      if (nIn) {
+        var typed = Math.round(Number(String(nIn.value).replace(/[\s,.']/g, "")));
+        if (isFinite(typed) && typed >= 1 && typed <= GOAL_TOP[d.k]) d.n = typed;
+      }
+      var g = MODEL.sanitizeHomeGoal(d);
+      if (!g) { toast("Pick an exercise first"); return; }
+      setPref("homeGoal", g);
+      var ok = saveState();
+      refresh();
+      uiStack.pop();
+      renderSheet();
+      toast(ok ? "Goal: " + goalText(g) : notSavedMsg());
+    });
+    var off = $("#goalOffBtn", sheet);
+    if (off) off.addEventListener("click", function () {
+      setPref("homeGoal", null);
+      var ok = saveState();
+      refresh();
+      uiStack.pop();
+      renderSheet();
+      toast(ok ? "No weekly goal" : notSavedMsg());
+    });
+  }
+
   function homeCardHTML(now) {
     var p = gymPlan(), day = p.days[p.index];
     var dayKg = function (ts) {
@@ -1546,6 +1727,7 @@
       tile(today.entries ? fmtInt(today.kg) : "&#8212;", "kg today", today.entries ? todaySub : (prev ? todaySub.replace(/ &middot; .*$/, "") : "nothing logged at home today")) +
       tile(wk.entries ? fmtInt(wk.kg) : "&#8212;", "kg this week", weekSub) +
       "</div>" +
+      goalRowHTML(now) +
       (first !== -1 ? movedBarsSVG(weeks.slice(first)) : "") +
       body + "</div>";
   }
@@ -1576,7 +1758,7 @@
   function whatsNewLineHTML() {
     return '<div class="today-card wnline">' +
       '<button class="wn-open" id="whatsNewBtn" type="button">' + ico("&#10024;") +
-      '<span class="wn-text"><b>Training at home.</b> See what&#8217;s new</span><span class="chev" aria-hidden="true">&#8250;</span></button>' +
+      '<span class="wn-text"><b>Home bests and a weekly goal.</b> See what&#8217;s new</span><span class="chev" aria-hidden="true">&#8250;</span></button>' +
       '<button class="nc-x" id="whatsNewX" type="button" aria-label="Hide what&#8217;s new">&#10005;</button></div>';
   }
 
@@ -1685,6 +1867,7 @@
     on("#weighLine", function () { openWeigh(); });
     on("#homeWeighBtn", function () { openWeigh(); });
     on("#homeInfoBtn", openHome);
+    on("#homeGoalBtn", openGoal);
     on("#reportLine", function () { openReport(); });
     on("#reportLineX", function () { setFlag(REPORT_SEEN_KEY, lastWeekKey(nowMs())); renderToday(); restoreFocus(null, ""); });
     on("#comeSyncBtn", function () { openSettingsAt("#pairCode", true); });
@@ -1926,8 +2109,44 @@
       (r.body.change !== null ? " &middot; " + (r.body.change === 0 ? "same as the weigh-in before" : (r.body.change > 0 ? "+" : "−") + esc(fmtKg(Math.abs(r.body.change))) + " kg on the one before") : "") + "</p>" + line;
   }
 
+  // The review's part for a week with something done at home in it: days,
+  // kilos moved (against the week before, home weeks only), what was set
+  // there and the weekly goal.
+  function reportHomeHTML(r) {
+    var hm = r.home;
+    if (!hm) return "";
+    var kgSub = hm.prevKg === null ? "the first week at home"
+      : (hm.prevKg > 0 ? (function () {
+          var ch = Math.round((hm.kg - hm.prevKg) / hm.prevKg * 100);
+          return (ch > 0 ? "+" : (ch < 0 ? "&#8722;" : "")) + Math.abs(ch) + "% on the week before";
+        })() : "0 kg the week before");
+    var nHome = hm.bests.filter(function (b) { return b.home; }).length, nRec = hm.bests.length - nHome;
+    var bestSub = !hm.bests.length ? "none this week" : [nHome ? nHome + (nHome === 1 ? " home best" : " home bests") : "",
+      nRec ? nRec + (nRec === 1 ? " record" : " records") : ""].filter(Boolean).join(", ");
+    var bests = hm.bests.map(function (b) {
+      var ex = TRAINING.exercise(b.exId);
+      return '<li><span class="rv-ni" aria-hidden="true">' + (b.home ? MEDAL : TROPHY) + "</span><span><b>" + esc(exName(b.exId)) + "</b> &middot; " +
+        esc(oneSet(ex, b.kg, b.reps)) + (b.home ? " &middot; home best" : " &middot; record") + " &middot; " + esc(shortDay(b.ts)) + "</span></li>";
+    }).join("");
+    var g = hm.goal, gTile = "";
+    if (g) {
+      var unit = g.k === "days" ? (g.n === 1 ? " day" : " days") : (g.k === "reps" ? " reps" : " kg");
+      gTile = reportTile(esc(fmtInt(g.done)), "of " + esc(fmtInt(g.n)) + unit,
+        (g.met ? "&#10003; weekly goal met" : (r.current ? "weekly goal, so far" : "weekly goal")) + (g.k === "reps" ? " &middot; " + esc(exName(g.ex)) : ""));
+    }
+    return "<h4>&#127968; At home</h4>" +
+      '<div class="rv-tiles">' +
+      reportTile(String(hm.days), hm.days === 1 ? "day at home" : "days at home", esc(fmtInt(hm.sets)) + (hm.sets === 1 ? " set" : " sets")) +
+      reportTile(esc(fmtInt(hm.kg)), "kg moved at home", kgSub) +
+      reportTile(String(hm.bests.length), hm.bests.length === 1 ? "best set at home" : "bests set at home", bestSub) +
+      gTile + "</div>" +
+      (bests ? '<ul class="rv-notes rv-recs">' + bests + "</ul>" : "") +
+      '<p class="lc-cap">Kilos moved: reps &#215; kg of home sessions, push-ups, pull-ups and dips with your body weight, set against home weeks only. ' +
+      "Dumbbell work done at home stays out of the gym numbers below; a home best (" + MEDAL + ") is a set with weights heavier than any before at home, or with more reps at the heaviest.</p>";
+  }
+
   function reportPaneHTML(key) {
-    var now = nowMs(), r = TRAINING.weekReport(state.log, dateFromKey(key), state.settings.vol, now, gym());
+    var now = nowMs(), r = TRAINING.weekReport(state.log, dateFromKey(key), state.settings.vol, now, gym(), state.settings.homeGoal);
     if (!r) return "";
     var thisWeek = r.current, canNext = !thisWeek;
     var recs = r.records.map(function (x) {
@@ -1956,6 +2175,7 @@
       reportTile(String(r.records.length), r.records.length === 1 ? "record" : "records", r.streak ? "streak: " + r.streak + (r.streak === 1 ? " week" : " weeks") : "no streak yet") +
       reportTile(r.body ? esc(fmtKg(r.body.kg)) : "&#8212;", "kg body weight", r.body ? (r.body.change !== null ? (r.body.change > 0 ? "+" : (r.body.change < 0 ? "−" : "")) + esc(fmtKg(Math.abs(r.body.change))) + " kg on the one before" : "latest weigh-in") : "no weigh-in") +
       "</div>" +
+      reportHomeHTML(r) +
       (r.notes.length ? "<h4>" + (thisWeek ? "Worth a look" : "For next week") + '</h4><ul class="rv-notes">' + r.notes.map(reportNoteHTML).join("") + "</ul>" : "") +
       "<h4>Volume</h4>" + reportBarsHTML(r) +
       '<p class="lc-cap">Hard sets against your target (the shaded band); days with a hard set for the group, and the change on the week before.</p>' +
@@ -3181,10 +3401,12 @@
     // number doesn't fit a phone); it opens the list of them, with the
     // milestones.
     var recs = gym().records, recent = TRAINING.recordsIn(gym(), now).length, nMs = state.milestones.length, recLine = "";
-    if (recs.length || nMs) {
+    var homeRecent = TRAINING.recordsIn(homeIdx(), now).length;
+    if (recs.length || nMs || homeRecent) {
       var recText = recent ? "<b>" + recent + (recent === 1 ? " record" : " records") + "</b> in the last " + TRAINING.RECORD_DAYS + " days"
         : (recs.length ? "<b>Records</b> &middot; last one " + agoPhrase(recs[recs.length - 1].ts)
-          : "<b>Milestones</b> &middot; " + nMs + (nMs === 1 ? " step reached" : " steps reached"));
+          : (homeRecent ? "<b>Records</b>" : "<b>Milestones</b> &middot; " + nMs + (nMs === 1 ? " step reached" : " steps reached")));
+      if (homeRecent) recText += " &middot; " + homeRecent + (homeRecent === 1 ? " home best" : " home bests");
       recLine = '<div class="today-card wnline"><button class="wn-open" id="recordsBtn" type="button">' + ico(TROPHY) +
         '<span class="wn-text">' + recText + '</span><span class="chev" aria-hidden="true">&#8250;</span></button></div>';
     }
@@ -3282,25 +3504,27 @@
   var recordsView = { filter: "all", shown: 40 };
   function openRecords() { recordsView = { filter: "all", shown: 40 }; pushView({ t: "records" }); }
 
-  function recordRowHTML(r) {
+  // home: a home best (the home index's record).
+  function recordRowHTML(r, home) {
     var ex = TRAINING.exercise(r.exId);
     if (!ex) return "";
     return '<div class="hitem rec" data-kind="gym" style="--area:' + exColor(ex) + '">' +
       '<button class="hopen" type="button" data-rec="' + esc(r.exId) + '"><span class="hswatch"></span>' +
-      '<span class="hinfo"><span class="hname">' + ico(TROPHY) + esc(ex.name) + "</span>" +
-      '<span class="hsets">Record: ' + esc(oneSet(ex, r.kg, r.reps)) + "</span></span>" +
+      '<span class="hinfo"><span class="hname">' + ico(home ? MEDAL : TROPHY) + esc(ex.name) + "</span>" +
+      '<span class="hsets">' + (home ? "Home best: " : "Record: ") + esc(oneSet(ex, r.kg, r.reps)) + "</span></span>" +
       '<span class="chev" aria-hidden="true">&#8250;</span></button></div>';
   }
 
   function recordsPaneHTML() {
-    var recs = gym().records, ms = state.milestones, f = recordsView.filter;
+    var recs = gym().records, hrecs = homeIdx().records, ms = state.milestones, f = recordsView.filter;
     var items = [];
-    if (f !== "ms") recs.forEach(function (r) { items.push({ ts: r.ts, r: r }); });
-    if (f !== "rec") ms.forEach(function (m) { items.push({ ts: m.ts, m: m }); });
+    if (f === "all" || f === "rec") recs.forEach(function (r) { items.push({ ts: r.ts, r: r }); });
+    if (f === "all" || f === "home") hrecs.forEach(function (r) { items.push({ ts: r.ts, r: r, home: true }); });
+    if (f === "all" || f === "ms") ms.forEach(function (m) { items.push({ ts: m.ts, m: m }); });
     items.sort(function (x, y) { return y.ts - x.ts; });
     var groups = [];
     items.slice(0, recordsView.shown).forEach(function (it) {
-      var html = it.r ? recordRowHTML(it.r) : milestoneRowHTML(it.m);
+      var html = it.r ? recordRowHTML(it.r, it.home) : milestoneRowHTML(it.m);
       if (!html) return;
       var k = dateStr(it.ts);
       if (!groups.length || groups[groups.length - 1].k !== k) groups.push({ k: k, ts: it.ts, items: [] });
@@ -3310,13 +3534,16 @@
       return '<button class="chip' + (f === k ? " sel" : "") + '" type="button" data-rfilter="' + k + '" aria-pressed="' + (f === k) + '">' + label + "</button>";
     };
     var empty = f === "ms" ? "Milestones appear here as you reach new steps."
-      : "No records yet. A record is a set that beats everything you did before in that exercise; the first day only sets the mark to beat.";
+      : (f === "home" ? "No home bests yet. At home, a set with weights that is heavier than any before there, or has more reps at the heaviest weight, is a home best; the first session only sets the mark."
+        : "No records yet. A record is a set that beats everything you did before in that exercise; the first day only sets the mark to beat.");
     return sheetHead({
       title: ico(TROPHY) + "Records and milestones",
-      sub: recs.length + (recs.length === 1 ? " record" : " records") + " &middot; " + ms.length + (ms.length === 1 ? " milestone" : " milestones")
+      sub: recs.length + (recs.length === 1 ? " record" : " records") + (hrecs.length ? " &middot; " + hrecs.length + (hrecs.length === 1 ? " home best" : " home bests") : "") +
+        " &middot; " + ms.length + (ms.length === 1 ? " milestone" : " milestones")
     }) +
       '<div class="sheet-body history">' +
-      '<div class="chips" role="group" aria-label="Show" style="--area:var(--accent)">' + chip("all", "All") + chip("rec", "Records") + chip("ms", "Milestones") + "</div>" +
+      '<div class="chips" role="group" aria-label="Show" style="--area:var(--accent)">' + chip("all", "All") + chip("rec", "Records") +
+      (hrecs.length || f === "home" ? chip("home", "&#127968; Home bests") : "") + chip("ms", "Milestones") + "</div>" +
       (groups.length ? groups.map(function (g) {
         return '<div class="hgroup"><h3 class="hdate">' + esc(dayHead(g.ts)) + "</h3>" + g.items.join("") + "</div>";
       }).join("") : '<p class="empty-line center">' + empty + "</p>") +
@@ -3402,6 +3629,11 @@
   function whatsNewPaneHTML() {
     return sheetHead({ title: ico("&#10024;") + "What&#8217;s new in Milo", sub: "Once, after this update" }) +
       '<div class="sheet-body volinfo whatsnew">' +
+      "<h4>Home bests and a weekly goal</h4><p>At home, a set with weights that is heavier than any before there, or has more reps at the heaviest weight, is a <b>home best</b> (&#127941;). " +
+      "You see it while you log, in History, in the exercise and in the records list (<b>Home bests</b>); your gym records stay the gym&#8217;s. " +
+      "On Today&#8217;s Kilos moved card, <b>Set a weekly goal</b>: training days, reps of one exercise (100 pull-ups, say) or kilos moved at home, counted as you log. " +
+      "The week in review has an <b>At home</b> part for the weeks you trained at home: days, kilos moved against the week before, your bests and the goal. " +
+      "And a home day no longer lists your Pullups step when it has pull-ups already: they are the same exercise, so it is there once.</p>" +
       "<h4>Training at home</h4><p>The switch on Today&#8217;s plan (and in <b>Settings &#8594; Weekly plan</b>) is now <b>Gym | &#127968; Home</b>. " +
       "<b>Home</b> keeps your split and the day you are on, and lists what you can do at home: the day&#8217;s skills, push-ups, pull-ups, dips, and exercises for one dumbbell, " +
       "three of them new (dumbbell floor press, one-leg Romanian deadlift, dumbbell overhead triceps extension). " +
@@ -3854,8 +4086,9 @@
   }
 
   // The record an exercise set on one day (TRAINING.gymIndex), or null.
-  function dayRecord(exId, dateKey) {
-    var x = gym().byEx[exId];
+  // home: the home best of that day instead (the home index).
+  function dayRecord(exId, dateKey, home) {
+    var x = (home ? homeIdx() : gym()).byEx[exId];
     if (!x) return null;
     for (var k = x.days.length - 1; k >= 0 && x.days[k].day >= dateKey; k--) {
       if (x.days[k].day === dateKey) return x.days[k].rec;
@@ -3873,13 +4106,26 @@
     return fmtW(mark.kg) + (ex.load === "assist" ? " kg of help" : (ex.load === "added" ? " kg added" : " kg")) +
       (floor > 1 ? ", in a set of " + floor + " reps or more" : "");
   }
+  // At home more reps at the heaviest weight is a best too: "23 reps at
+  // 10 kg, or more weight". mark: the home index's weight mark.
+  function homeToBeatText(ex, mark) {
+    return (mark.reps + 1) + " reps at " + fmtW(mark.kg) + " kg, or more weight";
+  }
   // The gym sheet's line under "Last time": what there is to beat (as it
   // stood before the sheet's day), or — once a ticked set of that day has
   // beaten it — the new record: the lasting sign of it, since a toast is
   // easy to miss between sets.
   function gymRecHTML(d, ex) {
-    // Weights done at home are kept apart: nothing of the gym's to beat.
-    if (d.at === "home" && TRAINING.homeApart(d.exId)) return "";
+    // Weights done at home are kept apart: their own bests to beat, not the gym's.
+    if (d.at === "home" && TRAINING.homeApart(d.exId)) {
+      var hr = dayRecord(d.exId, d.date, true);
+      if (hr) {
+        return '<p class="glast grec"><b>' + ico(MEDAL) + "New home best " + (d.date === quickDays().today ? "today" : "that day") + ":</b> " +
+          esc(oneSet(ex, hr.kg, hr.reps)) + "</p>";
+      }
+      var hm = TRAINING.standing(homeIdx(), d.exId, dateFromKey(d.date)).w;
+      return hm && hm.kg > 0 ? '<p class="glast grec"><b>To beat at home</b> &middot; ' + esc(homeToBeatText(ex, hm)) + "</p>" : "";
+    }
     var dayRec = dayRecord(d.exId, d.date);
     if (dayRec) {
       return '<p class="glast grec"><b>' + ico(TROPHY) + "New record " + (d.date === quickDays().today ? "today" : "that day") + ":</b> " +
@@ -4464,13 +4710,23 @@
   // was a moment ago (a second equal set says nothing).
   //   { ok, rec: the record's toast, or "" }
   function tickSave(d, ex, r) {
-    var live = d.date === quickDays().today, was = live ? dayRecord(d.exId, d.date) : null;
+    var home = d.at === "home" && TRAINING.homeApart(d.exId);
+    var live = d.date === quickDays().today, was = live ? dayRecord(d.exId, d.date, home) : null;
+    var goalWas = live ? goalNow() : null;
     r.done = true;
     d.dirty = true;
     var ok = commitGym();
-    var now = ok && live && storageOk && !readOnly ? dayRecord(d.exId, d.date) : null;
+    var saved = ok && live && storageOk && !readOnly;
+    var now = saved ? dayRecord(d.exId, d.date, home) : null;
     var rec = !!now && (!was || now.kg !== was.kg || now.reps !== was.reps || now.by !== was.by);
-    return { ok: ok, rec: rec ? "\ud83c\udfc6 New record: " + oneSet(ex, now.kg, now.reps) : "" };
+    var msg = rec ? (home ? "\ud83c\udfc5 New home best: " : "\ud83c\udfc6 New record: ") + oneSet(ex, now.kg, now.reps) : "";
+    // The set that reaches the week's goal says so too.
+    var goal = saved ? goalNow() : null;
+    if (goal && goal.met && goalWas && !goalWas.met && flag(GOAL_MET_KEY) !== goalMetKey()) {
+      msg = msg ? msg + " \u00b7 \ud83c\udfaf Goal met" : "\ud83c\udfaf Weekly goal met: " + goalText(state.settings.homeGoal, true);
+      setFlag(GOAL_MET_KEY, goalMetKey());
+    }
+    return { ok: ok, rec: msg };
   }
 
   function wireGym(sheet) {
@@ -5166,8 +5422,12 @@
           ? row("Best estimated 1-rep max", fmtW(Math.round(best.e1rm * 2) / 2) + " kg (from " + oneSet(ex, best.kg, best.reps) + ")") : "") +
         "</div>"
       : '<p class="empty-line">' + (homeN ? "Not done at the gym yet." : "Not logged yet.") + "</p>";
-    if (homeN) numbers += '<p class="hint">' + ico("&#127968;") + "Done at home " + (homeN === 1 ? "once" : homeN + " times") +
-      ": kept apart from these numbers and the chart. Those sessions are in History below.</p>";
+    if (homeN) {
+      var hw = TRAINING.standing(homeIdx(), exId).w;
+      numbers += '<p class="hint">' + ico("&#127968;") + "Done at home " + (homeN === 1 ? "once" : homeN + " times") +
+        (hw && hw.kg > 0 ? ", home best " + esc(oneSet(ex, hw.kg, hw.reps)) + " (" + esc(dayYear(hw.ts)) + ")" : "") +
+        ": kept apart from these numbers and the chart. Those sessions are in History below.</p>";
+    }
     var recs = x ? x.records.slice().reverse() : [], nDays = x ? x.days.length : 0;
     var records = !sessions.length ? "" : "<h4>Records</h4>" +
       (recs.length
@@ -5568,6 +5828,7 @@
       case "session": return "Session";
       case "week": return "Week plan";
       case "home": return "Training at home";
+      case "goal": return "Weekly goal";
       case "library": return "Library";
       case "day": return dayLabel(dateFromKey(v.d));
       case "quick": return "Quick gym log";
@@ -5702,6 +5963,7 @@
     else if (view.t === "session") sheet.innerHTML = sessionPaneHTML();
     else if (view.t === "week") sheet.innerHTML = weekPaneHTML();
     else if (view.t === "home") sheet.innerHTML = homePaneHTML();
+    else if (view.t === "goal") sheet.innerHTML = goalPaneHTML();
     else if (view.t === "library") sheet.innerHTML = libraryPaneHTML();
     else if (view.t === "quick") sheet.innerHTML = quickPaneHTML();
     else if (view.t === "volinfo") sheet.innerHTML = volInfoPaneHTML();
@@ -6071,6 +6333,7 @@
       "<li><b>Bodyweight work counts everywhere.</b> Push-ups, pull-ups, dips and abs make records and count for your sets, days and streak.</li>" +
       "<li><b>Progress by reps.</b> At the dumbbell&#8217;s heaviest Milo asks for one more rep a set, up to 30, then a harder way to do it.</li>" +
       "<li><b>Kilos moved</b> (reps &#215; kg) on Today: home sessions against home sessions.</li>" +
+      "<li><b>Home bests</b> (&#127941;): a set with weights heavier than any before at home, or with more reps at the heaviest. A <b>weekly goal</b> on Today counts training days, reps or kilos.</li>" +
       "<li>Back at the gym, tap <b>Gym</b>: you carry on from your last gym numbers.</li></ul>" +
       "<h4>Your dumbbell</h4>" +
       '<div class="volrow"><span class="vlab" id="homeKgL">Goes up to (kg)</span>' +
@@ -6279,12 +6542,14 @@
       name = ico(a.icon) + esc(e.variant || step.name);
       detail = esc(shortAreaName(a) + " step " + e.step + " \u00b7 " + setsSummary(e, step));
     } else if (e.kind === "gym") {
-      var gx = TRAINING.exercise(e.exId), rec = gym().byEntry[e.id];
+      var apart = e.at === "home" && TRAINING.homeApart(e.exId);
+      var gx = TRAINING.exercise(e.exId), rec = (apart ? homeIdx() : gym()).byEntry[e.id];
       color = exColor(gx);
       name = (e.at === "home" ? ico("&#127968;") + '<span class="visually-hidden">At home: </span>' : ico("&#127947;&#65039;")) + esc(gx ? gx.name : "Unknown exercise");
       detail = esc(gymEntryText(e));
-      // The record this entry holds, as a third line of its own row.
-      if (rec) extra = '<span class="hrec">' + ico(TROPHY) + "Record: " + esc(oneSet(gx, rec.kg, rec.reps)) + "</span>";
+      // The record this entry holds (at home with weights: a home best), as
+      // a third line of its own row.
+      if (rec) extra = '<span class="hrec">' + ico(apart ? MEDAL : TROPHY) + (apart ? "Home best: " : "Record: ") + esc(oneSet(gx, rec.kg, rec.reps)) + "</span>";
     } else if (e.kind === "quick") {
       // "13 sets: Chest 4, Back 3, Arms 6" (commas, so the " · note" after it
       // stays apart), swatch in the biggest group's colour.
@@ -6834,6 +7099,7 @@
 
     if (view.t === "quick") wireQuick(sheet);
     if (view.t === "home") wireHome(sheet);
+    if (view.t === "goal") wireGoal(sheet);
 
     if (view.t === "week") {
       // A gym split: another day for today, or back to the one worked out.
@@ -7367,6 +7633,7 @@
   function refresh() {
     TRAINING.useExercises(state.exercises, state.settings.circuit);
     gymIdx = null;
+    homeIdxC = null;
     planCache = undefined;
     renderCards();
     animateRadar();

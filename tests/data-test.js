@@ -445,6 +445,19 @@ section("home mode: what each group starts from, and the skills' sides");
   check("the share of body weight a rep moves: bodyweight-only exercises of the catalogue, not timed, above 0 and at most 1", !bwBad.length, bwBad.join(", "));
   eq("…the push-ups: 0.64 of it, 0.70 with the feet raised", keys(BW_SHARE).map(id => id + ":" + BW_SHARE[id]), ["pushup_std:0.64", "pushup_close:0.64", "pushup_wide:0.64", "pushup_decline:0.7"]);
   const areaIds = Array.from(AREAS).map(a => a.id);
+  const TWINS = page.get("SKILL_TWINS");
+  const twinBad = [];
+  keys(TWINS).forEach(a => {
+    const area = Array.from(AREAS).find(x => x.id === a);
+    keys(TWINS[a]).forEach(st => {
+      const id = TWINS[a][st], ex = byId(id), n = Number(st);
+      if (!area || !(Number.isInteger(n) && n >= 1 && n <= area.steps.length) || !ex || ex.timed || ex.equip !== "bodyweight" || GYM_RETIRED.indexOf(id) !== -1) twinBad.push(a + ":" + st + "=" + id);
+    });
+  });
+  check("skill twins: a real step of a real ladder, the same movement as a bodyweight exercise of the catalogue in reps, not retired", !twinBad.length, twinBad.join(", "));
+  eq("…a full push-up, a close push-up and a full pull-up, as the steps' own names say",
+    keys(TWINS).flatMap(a => keys(TWINS[a]).map(st => Array.from(AREAS).find(x => x.id === a).steps[Number(st) - 1].name + " = " + byId(TWINS[a][st]).name)),
+    ["Full Pushups = Push-up", "Close Pushups = Close push-up (diamond)", "Full Pullups = Pull-up"]);
   const sideBad = keys(SKILL_SIDE).filter(id => areaIds.indexOf(id) === -1 || ["push", "pull"].indexOf(SKILL_SIDE[id]) === -1);
   check("skill sides: ladders of AREAS, push or pull", !sideBad.length, sideBad.join(", "));
   const main = id => { const all = AREA_GROUPS[id].all; return GROUPS.filter(g => all[g] === Math.max.apply(null, GROUPS.map(x => all[x] || 0)))[0]; };

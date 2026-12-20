@@ -11,9 +11,9 @@
    what a sanitizer outputs changes what every device stores: run
    sh tests/run.sh, and see ROADMAP.md before touching it.
 
-   Stored shape, data v8 (keys in this order):
+   Stored shape, data v9 (keys in this order):
    {
-     v: 8,
+     v: 9,
      areas:      { [areaId]: { step 1..10, std 0..3, mts } },
      log:        entries sorted by (ts, id), one per exercise done:
                    bodyweight  { id, ts, date, areaId, step, sets, note, mts, variant }
@@ -22,7 +22,8 @@
                    quick       { id, ts, kind:"quick", groups:{ group: sets }, note, mts }
                    body        { id, ts, kind:"body",  kg, waist, note, mts }
      settings:   { restSeconds, restGym, autoRest, ghostBase, vol:[lo,hi], keepAwake,
-                   circuit: [exercise ids] | null, circuitRest: seconds | null, homeKg }
+                   circuit: [exercise ids] | null, circuitRest: seconds | null, homeKg,
+                   homeGoal: { k: "days" | "reps" | "kg", n, ex: exercise id | null } | null }
      routine:    { split, mode, sessionIndex, override }
      pm:         { field: last-changed ms } for every settings/routine field
      snapshots:  [{ d, v:[6 radar values] }]
@@ -35,7 +36,7 @@
 var MODEL = (function () {
   "use strict";
 
-  var BUILD = "milo-v35";
+  var BUILD = "milo-v36";
 
   // The shape of the stored data. Any change to what the sanitizers output is a
   // change to what every device keeps: bump this, and see ROADMAP.md.
@@ -48,7 +49,10 @@ var MODEL = (function () {
   //     the gym) and settings `homeKg` (the heaviest the dumbbell at home
   //     goes to; 0: none). The plan's bodyweight mode ("body") is now home
   //     mode ("home"): data from before v8 that says "body" says "home".
-  var MODEL_VERSION = 8;
+  //   9 (milo-v36): settings carry `homeGoal`, a weekly goal at home
+  //     ({ k, n, ex }, see sanitizeHomeGoal; null: none), synced like any
+  //     preference.
+  var MODEL_VERSION = 9;
 
   var KNOWN_IDS = AREAS.map(function (a) { return a.id; });
   var DEFAULT_REST = 180; // seconds
@@ -65,7 +69,7 @@ var MODEL = (function () {
   var GROUPS = ["chest", "back", "shoulders", "arms", "abs", "legs"];
 
   // Every preference, each merged on its own (see merge()).
-  var SETTINGS_FIELDS = ["restSeconds", "restGym", "autoRest", "ghostBase", "vol", "keepAwake", "circuit", "circuitRest", "homeKg"];
+  var SETTINGS_FIELDS = ["restSeconds", "restGym", "autoRest", "ghostBase", "vol", "keepAwake", "circuit", "circuitRest", "homeKg", "homeGoal"];
   var ROUTINE_FIELDS = ["split", "mode", "sessionIndex", "override"];
   var PREF_FIELDS = SETTINGS_FIELDS.concat(ROUTINE_FIELDS);
 
@@ -171,7 +175,7 @@ var MODEL = (function () {
 
   function defaultSettings() {
     return { restSeconds: DEFAULT_REST, restGym: DEFAULT_REST_GYM, autoRest: true, ghostBase: null, vol: [10, 20], keepAwake: false,
-      circuit: null, circuitRest: null, homeKg: DEFAULT_HOME_KG };
+      circuit: null, circuitRest: null, homeKg: DEFAULT_HOME_KG, homeGoal: null };
   }
   function defaultRoutine() {
     return { split: "off", mode: "bw", sessionIndex: 0, override: null };
@@ -222,11 +226,12 @@ var MODEL = (function () {
 
   /* ---------- Sanitizing ---------- */
 
-  // Accepts any older shape (v1 progress-only through v7) or a v8 state and
-  // returns a clean v8 state; invalid pieces are dropped, not fatal. An older
+  // Accepts any older shape (v1 progress-only through v8) or a v9 state and
+  // returns a clean v9 state; invalid pieces are dropped, not fatal. An older
   // state is changed on the way in (v5: gym entries gain warm: null, and a gym
   // rest still on the old 2:00 is read as 0:50; v7: gym entries gain at: null,
-  // settings homeKg 10, and the plan's mode "body" becomes "home"). Returns
+  // settings homeKg 10, and the plan's mode "body" becomes "home"; v8:
+  // settings gain homeGoal null). Returns
   // null for something that isn't a state at all, and for newer data.
   function sanitizeState(s) {
     // areas must be a real object map — a truthy scalar/array would slip past a
@@ -278,6 +283,7 @@ var MODEL = (function () {
     out.settings.circuitRest = intIn(ss.circuitRest, 5, 300);
     var hk = sanitizeHomeKg(ss.homeKg);
     if (hk !== null) out.settings.homeKg = hk;
+    out.settings.homeGoal = sanitizeHomeGoal(ss.homeGoal);
 
     if (legacyShape) {
       // v1–v4: { enabled, daysPerWeek, sessionIndex }. An enabled routine with
@@ -369,6 +375,26 @@ var MODEL = (function () {
     var n = parseKg(x);
     if (!isFinite(n) || n < 0 || n > MAX_HOME_KG) return null;
     return roundKg(n);
+  }
+
+  // A weekly goal at home: { k, n, ex } with k "days" (1–7 training days a
+  // week), "reps" (1–10000 reps a week of the exercise ex: an id, checked by
+  // format only, like an entry's exId) or "kg" (1–1000000 kilos moved at
+  // home a week); ex is null unless k is "reps". null for no goal, and for
+  // anything else.
+  var GOAL_MAX = { days: 7, reps: 10000, kg: 1000000 };
+  function sanitizeHomeGoal(g) {
+    if (!g || typeof g !== "object" || Array.isArray(g)) return null;
+    var k = g.k;
+    if (k !== "days" && k !== "reps" && k !== "kg") return null;
+    var n = intIn(g.n, 1, GOAL_MAX[k]);
+    if (n === null) return null;
+    var ex = null;
+    if (k === "reps") {
+      if (typeof g.ex !== "string" || !ID_RE.test(g.ex)) return null;
+      ex = g.ex;
+    }
+    return { k: k, n: n, ex: ex };
   }
 
   function sanitizeVol(v) {
@@ -883,6 +909,7 @@ var MODEL = (function () {
     sanitizeMilestone: sanitizeMilestone,
     sanitizeLogEntry: sanitizeLogEntry,
     sanitizeHomeKg: sanitizeHomeKg,
+    sanitizeHomeGoal: sanitizeHomeGoal,
     sortLog: sortLog,
     weighInWrite: weighInWrite,
     sanitizeExercise: sanitizeExercise,

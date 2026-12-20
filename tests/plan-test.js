@@ -219,7 +219,17 @@ section("home mode: the same day, away from the gym");
   const SIX_ABS = ["star_crunch", "leg_flutter", "bicycle", "plank_knee_elbow", "boat_hold", "seated_in_out"];
   const st = H([]);
   eq("the same split and day as gym mode, marked as home", [st.id, st.mode, st.index, st.source, st.days.map(d => d.name)], ["five", "home", 0, "first", ["Legs", "Back + Shoulders", "Chest", "Arms", "Abs"]]);
-  eq("each day's skills: the ladders whose main group is one of its groups", st.days.map(d => d.skills), [["squat"], ["pullup", "bridge", "hspu"], ["pushup"], [], ["legraise"]]);
+  // At step 5 the push-up and pull-up ladders are on a full push-up and a
+  // full pull-up: the Push-up and Pull-up on those days' lists already.
+  eq("each day's skills: the ladders whose main group is one of its groups, but a step that is an exercise on the day isn't there twice",
+    st.days.map(d => d.skills), [["squat"], ["bridge", "hspu"], [], [], ["legraise"]]);
+  eq("…a step with no such twin is listed (step 4: half push-ups and half pull-ups)", H([], "five", null, AT(4)).days.map(d => d.skills),
+    [["squat"], ["pullup", "bridge", "hspu"], ["pushup"], [], ["legraise"]]);
+  eq("…and so is a twin step whose exercise is off the day's list: a back day done at home without pull-ups",
+    H([GH(O(5), "row_db", [12, 12, 12], 10), GH(O(5, 13), "ohp_db", [10, 10, 10], 10), GH(O(5, 14), "lateral_db", [12, 12, 12], 6)]).days[1].skills, ["pullup", "bridge", "hspu"]);
+  eq("the twins: a full push-up, a close push-up, a full pull-up; nothing for other steps or junk",
+    [T.skillTwin("pushup", 5), T.skillTwin("pushup", 6), T.skillTwin("pullup", 5), T.skillTwin("pullup", 6), T.skillTwin("squat", 5), T.skillTwin("pushup", "5"), T.skillTwin("constructor", 5), T.skillTwin(null, 5), T.skillTwin("pushup", 50)],
+    ["pushup_std", "pushup_close", "pullup_std", null, null, "pushup_std", null, null, null]);
   eq("with a dumbbell at home, each day starts from the home lists: bodyweight work and one dumbbell", st.days.map(d => d.exercises), [
     ["bulgarian_db", "rdl_1leg_db", "goblet_squat", "calf_raise_bw"],
     ["pullup_std", "row_db", "chinup_w", "ohp_db", "lateral_db", "pushup_pike", "rear_fly_db"],
@@ -237,10 +247,10 @@ section("home mode: the same day, away from the gym");
   eq("today: the day's skills to do, and its exercises at 3 sets", [st.skills, st.items.map(it => [it.exId, it.sets, it.done]), st.done],
     [[{ areaId: "squat", done: 0, complete: false }], [["bulgarian_db", 3, 0], ["rdl_1leg_db", 3, 0], ["goblet_squat", 3, 0], ["calf_raise_bw", 3, 0]], false]);
   eq("six days: one skill-led day each, arms from exercises alone", H([], "six").days.map(d => [d.name, d.skills, d.exercises.length]),
-    [["Shoulders", ["hspu"], 4], ["Chest", ["pushup"], 3], ["Back", ["pullup", "bridge"], 3], ["Arms", [], 4], ["Legs", ["squat"], 4], ["Abs", ["legraise"], 6]]);
+    [["Shoulders", ["hspu"], 4], ["Chest", [], 3], ["Back", ["bridge"], 3], ["Arms", [], 4], ["Legs", ["squat"], 4], ["Abs", ["legraise"], 6]]);
   eq("push / pull / legs: each day's own home list, with its side's skills", H([], "ppl6").days.slice(0, 3).map(d => [d.name, d.skills, d.exercises]), [
-    ["Push", ["pushup", "hspu"], ["pushup_std", "ohp_db", "floor_press_db", "lateral_db", "oh_ext_db", "pushup_decline"]],
-    ["Pull", ["pullup", "bridge"], ["pullup_std", "row_db", "chinup_w", "rear_fly_db", "curl_db", "hammer_db"]],
+    ["Push", ["hspu"], ["pushup_std", "ohp_db", "floor_press_db", "lateral_db", "oh_ext_db", "pushup_decline"]],
+    ["Pull", ["bridge"], ["pullup_std", "row_db", "chinup_w", "rear_fly_db", "curl_db", "hammer_db"]],
     ["Legs", ["legraise", "squat"], ["bulgarian_db", "rdl_1leg_db", "goblet_squat", "calf_raise_bw", "leg_lift"]]]);
   eq("…and with no dumbbell, the bodyweight exercises of each side", H([], "ppl6", null, null, null, 0).days.slice(0, 3).map(d => d.exercises), [
     ["pushup_std", "pushup_decline", "dips", "pushup_pike", "bench_dips", "pushup_close"],

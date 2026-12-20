@@ -1,8 +1,9 @@
 /* Training at home (milo-v35, data v8): a gym entry marked `at: "home"`,
    the dumbbell there (settings.homeKg), home sessions with weights kept
    apart from the gym's numbers, the next session at home, and the kilos
-   moved. Everything is derived from the log, so the same log must give
-   the same answer in any order and any time zone.
+   moved. And (milo-v36, data v9) home bests, the weekly goal and the week
+   in review's home part. Everything is derived from the log, so the same
+   log must give the same answer in any order and any time zone.
    tests/run.sh runs this in Europe/Rome and America/New_York.
    Run with: sh tests/run.sh   (or: node tests/home-test.js) */
 
@@ -31,7 +32,7 @@ const shuffled = list => { const a = list.slice(); let s = 5; for (let i = a.len
 
 section("data v8: where a gym entry was done, and the dumbbell at home");
 {
-  eq("data version 8", M.MODEL_VERSION, 8);
+  check("data version 8 or later (v8 brought these)", M.MODEL_VERSION >= 8);
   const base = { id: "a1", ts: D(18), kind: "gym", exId: "curl_db", sets: [12, 12], kg: [10, 10], note: "", mts: D(18), warm: null };
   eq("a gym entry keeps at: \"home\", last of its keys", Object.keys(M.sanitizeLogEntry(Object.assign({}, base, { at: "home" }))),
     ["id", "ts", "kind", "exId", "sets", "kg", "note", "mts", "warm", "at"]);
@@ -197,6 +198,71 @@ section("kilos moved: reps × kg, with body weight for pull-ups, dips and push-u
     try { T.moved(lg, D(1), D(20), "home"); T.movedWeeks(lg, NOW, 4, "x"); T.entryMoved(lg, "x"); } catch (e) { threw.push(e.message); }
   });
   check("nothing throws, for odd logs and places", !threw.length, threw.join(" | "));
+}
+
+section("home bests: heavier, or more reps at the heaviest weight done at home");
+{
+  const hb = log => T.gymIndex(log, "home").records.map(r => [r.day, r.kg, r.reps, r.by]);
+  const curls = [GH(D(14), "curl_db", [20, 20, 18], 10), GH(D(16), "curl_db", [21, 20, 20], 10), GH(D(18), "curl_db", [21, 21, 21], 10),
+    GH(D(19), "curl_db", [25, 22], 8), GH(D(19, 14), "curl_db", [5], 14), GH(D(20, 9), "curl_db", [12, 12], 12)];
+  eq("the first session sets the mark; more reps at 10 kg is a home best, the same reps isn't, more at a lighter weight isn't, a heavier one under the floor isn't, a heavier one is",
+    hb(curls), [["2026-12-16", 10, 21, "reps"], ["2026-12-20", 12, 12, "kg"]]);
+  eq("…in any order", hb(shuffled(curls)), hb(curls));
+  eq("what there is to beat at home: the heaviest, with the most reps done at it", (w => [w.kg, w.reps])(T.standing(T.gymIndex(curls, "home"), "curl_db").w), [12, 12]);
+  eq("home bests are the home index's alone: none of them is the gym's", T.gymIndex(curls).records, []);
+  eq("the gym keeps its rule: more reps at the same weight is no record there", T.gymIndex([G(D(1), "curl_db", [10, 10, 10], 12), G(D(4), "curl_db", [12, 11, 10], 12)]).records, []);
+  const mixed = curls.concat([GH(D(15), "pullup_std", [8], 0), GH(D(17), "pullup_std", [9], 0)]);
+  eq("bodyweight work done at home makes the gym's records, as everywhere", [T.gymIndex(mixed).records.map(r => [r.exId, r.day]), Object.keys(T.gymIndex(mixed, "home").byEx)],
+    [[["pullup_std", "2026-12-17"]], ["curl_db"]]);
+}
+
+section("a weekly goal: training days, reps of one exercise, kilos moved at home");
+{
+  const SKL = (ts, areaId, step, sets, variant) => ({ id: "s" + (++n), ts, date: M.dateStr(ts), areaId, step, sets, note: "", mts: ts, variant: variant || "" });
+  const Q = (ts, groups) => ({ id: "q" + (++n), ts, kind: "quick", groups, note: "", mts: ts });
+  const log = [W(D(1), 72),
+    G(D(13), "pullup_std", [10, 10], 0),                       // the Sunday before: not this week
+    GH(D(14), "pullup_std", [8, 7, 6], 0), GH(D(14, 13), "curl_db", [20, 20], 10),
+    G(D(15), "pullup_std", [6, 6], 0, { warm: [1, 0] }),       // at the gym, the first set a warm-up
+    SKL(D(16), "pullup", 5, [10, 9]), SKL(D(16, 13), "pullup", 5, [5, 5], "Negatives"), SKL(D(17), "pushup", 9, [10, 10]),
+    Q(D(18), { chest: 3 }),
+    GH(D(21), "pullup_std", [12], 0)];                         // next Monday
+  const gw = (g, at) => { const r = T.goalWeek(g, log, at || NOW, NOW); return r && [r.done, r.met, r.left]; };
+  eq("days: every day that counts as training (home, gym, skills, a quick log), this week up to now", gw({ k: "days", n: 5 }), [5, true, 0]);
+  eq("…one short", gw({ k: "days", n: 6 }), [5, false, 1]);
+  eq("reps: the week's pull-ups wherever done, warm-ups out, with the Full Pullups step's sets (not an easier variation's)", gw({ k: "reps", n: 60, ex: "pullup_std" }), [21 + 6 + 19, false, 14]);
+  eq("…a timed exercise or one nobody knows counts nothing", [gw({ k: "reps", n: 10, ex: "plank" }), gw({ k: "reps", n: 10, ex: "x_nobody" })], [[0, false, 10], [0, false, 10]]);
+  eq("kilos: moved at home only (the home pull-ups at 72 kg, the curls at 10 kg a hand)", gw({ k: "kg", n: 2000 }), [21 * 72 + 800, true, 0]);
+  eq("a past week: the whole of it", gw({ k: "days", n: 1 }, D(10)), [1, true, 0]);
+  eq("what it says: kind, target, exercise", (r => [r.k, r.n, r.ex])(T.goalWeek({ k: "reps", n: 60, ex: "pullup_std" }, log, NOW, NOW)), ["reps", 60, "pullup_std"]);
+  eq("no goal, a kind nobody knows, a target under 1, or a time that isn't one: null",
+    [T.goalWeek(null, log, NOW, NOW), T.goalWeek({ k: "laps", n: 3 }, log, NOW, NOW), T.goalWeek({ k: "days", n: 0 }, log, NOW, NOW), T.goalWeek({ k: "days", n: 3 }, log, "x", NOW), T.goalWeek({ k: "days", n: 3 }, log, NOW, NaN)],
+    [null, null, null, null, null]);
+  eq("the same log in any order: the same count", J(T.goalWeek({ k: "reps", n: 60, ex: "pullup_std" }, shuffled(log), NOW, NOW)), J(T.goalWeek({ k: "reps", n: 60, ex: "pullup_std" }, log, NOW, NOW)));
+  const threw = [];
+  [null, "x", 7, [null, 7, "x", {}, { kind: "gym" }, { kind: "gym", exId: "pullup_std", sets: "x", ts: D(15) }, { areaId: "__proto__", step: 5, sets: [5], ts: D(15) }]].forEach(lg => {
+    ["days", "reps", "kg"].forEach(k => { try { T.goalWeek({ k, n: 5, ex: "pullup_std" }, lg, NOW, NOW); } catch (e) { threw.push(k + ": " + e.message); } });
+  });
+  check("nothing throws, for odd logs", !threw.length, threw.join(" | "));
+}
+
+section("the week in review: a week at home");
+{
+  const log = [W(D(1), 72),
+    G(D(1), "curl_db", [10, 10, 9], 13.5), G(D(4), "curl_db", [10, 10, 10], 13.5), G(D(2), "pullup_std", [6, 6], 0),
+    GH(D(8), "curl_db", [20, 20], 10),
+    GH(D(14), "curl_db", [21, 20], 10), GH(D(14, 13), "pullup_std", [9, 8], 0), GH(D(16), "curl_db", [22, 21], 10)];
+  const r = T.weekReport(log, NOW, [10, 20], NOW, null, { k: "days", n: 3 });
+  eq("days and sets at home, kilos moved there, and the week before's", [r.home.days, r.home.sets, r.home.kg, r.home.prevKg], [2, 6, 820 + 17 * 72 + 860, 800]);
+  eq("what was set there, oldest first: home bests, and a record of bodyweight work done at home", r.home.bests.map(b => [b.exId, M.dateStr(b.ts), b.kg, b.reps, b.home]),
+    [["curl_db", "2026-12-14", 10, 21, true], ["pullup_std", "2026-12-14", 0, 9, false], ["curl_db", "2026-12-16", 10, 22, true]]);
+  eq("…and the goal, for that week", (g => [g.done, g.met, g.left])(r.home.goal), [2, false, 1]);
+  eq("the gym's records of the week: the pull-up, not the home curls", r.records.map(x => x.exId), ["pullup_std"]);
+  eq("the light home curls are no drop in the gym's progress", (p => p.up + p.same + p.down)(r.progress.arms), 0);
+  eq("a week with nothing at home has no home part", T.weekReport(log, D(3), [10, 20], NOW, null, { k: "days", n: 3 }).home, null);
+  eq("the first week at home: no week before it, no bests (the first session sets the mark), and no goal unless one is given",
+    (hm => [hm.kg, hm.prevKg, hm.bests.length, hm.goal])(T.weekReport(log, D(8), [10, 20], NOW).home), [800, null, 0, null]);
+  eq("the same log in any order: the same home part", J(T.weekReport(shuffled(log), NOW, [10, 20], NOW, null, { k: "days", n: 3 }).home), J(r.home));
 }
 
 h.done(__filename);

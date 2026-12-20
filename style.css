@@ -2189,6 +2189,23 @@ p.lc-cap { margin: 6px 2px 0; font-size: 0.8rem; color: var(--muted); line-heigh
 .homecard .homebars svg { max-width: 420px; margin: 0 auto; }
 .homecard .hint { margin: 10px 2px 0; font-size: 0.8rem; color: var(--muted); }
 .homecard > .linkbtn { margin: 8px 0 -6px; padding: 0 2px; color: var(--accent); }
+/* The weekly goal on the home card: what, how far, what is left. */
+.homecard .goalrow {
+  display: block; width: 100%; margin: 10px 0 0; padding: 10px 12px; text-align: left;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 12px; color: inherit;
+}
+.goalrow .gl-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.goalrow .gl-name { min-width: 0; font-size: 0.88rem; font-weight: 650; color: var(--ink); }
+.goalrow .gl-num { flex: none; font-size: 0.82rem; font-weight: 650; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.goalrow .gl-bar { display: block; height: 6px; margin: 8px 0 6px; border-radius: 3px; background: var(--grid); overflow: hidden; }
+.goalrow .gl-bar > span { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
+.goalrow .gl-sub { display: block; font-size: 0.78rem; color: var(--muted); }
+.goalrow.met { border-color: var(--good); }
+.goalrow.met .gl-num { color: var(--good); }
+.goalrow.met .gl-bar > span { background: var(--good); }
+.goalpane .chips { margin-top: 10px; }
+.goalpane .qdate { margin: 4px 0 10px; }
+.goalpane .volrow { margin-top: 8px; }
 .gympane .gwhere { margin-top: 10px; }
 .gympane .ghome { margin: 6px 2px 0; }
 

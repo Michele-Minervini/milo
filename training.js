@@ -26,7 +26,10 @@
    for home ones (`at: "home"`), so a week with one light dumbbell can't
    pull the gym numbers down. Bodyweight work (push-ups, pull-ups, dips,
    holds) counts the same wherever it was done. Hard sets, workouts,
-   streaks and the plan's rotation count everything.
+   streaks and the plan's rotation count everything. At home the records
+   of those sessions with weights are home bests (more reps at the
+   heaviest weight is one too), a weekly goal (goalWeek) counts days,
+   reps or kilos, and the week in review has a home part.
 
    Pure functions over plain values: no DOM, no storage, and no
    clock — whoever needs "this week" passes the time in — so
@@ -68,7 +71,7 @@
 var TRAINING = (function () {
   "use strict";
 
-  var BUILD = "milo-v35";
+  var BUILD = "milo-v36";
 
   var GROUPS = MODEL.GROUPS;
   var startOfDay = MODEL.startOfDay;
@@ -94,6 +97,7 @@ var TRAINING = (function () {
   var BODY_START = BODYWEIGHT_DEFAULTS;
   var HOME_START = HOME_DEFAULTS;
   var BW_SHARE = BODYWEIGHT_SHARE;
+  var TWINS = SKILL_TWINS;
   var SKILL_SIDES = SKILL_SIDE;
   var SIDED = GYM_SIDES;
   var TO_FAILURE = GYM_TO_FAILURE;
@@ -1697,8 +1701,9 @@ var TRAINING = (function () {
   // at: "gym" (unless given) or "home". The gym's index holds every entry
   // except the home ones of exercises kept apart (homeApart): bodyweight
   // work done at home is in it, a light dumbbell at home isn't. The home
-  // one holds just those home sessions with weights: their own records,
-  // marks and charts.
+  // one holds just those home sessions with weights: their own records
+  // (home bests: there more reps at the heaviest weight is one too, see
+  // walkExercise), marks and charts.
   // The indexes gymIndex() itself made: nothing else is taken for one.
   var MADE = new WeakSet();
   function gymIndex(log, at) {
@@ -1723,7 +1728,7 @@ var TRAINING = (function () {
     Object.keys(buckets).forEach(function (exId) {
       var b = buckets[exId];
       if (!b.sorted) b.list.sort(function (x, y) { return (x.t - y.t) || cmpStr(x.e.id, y.e.id); });
-      var rec = walkExercise(exRec(exId), b.list);
+      var rec = walkExercise(exRec(exId), b.list, where === "home");
       if (!rec.days.length) return;
       byEx[exId] = rec;
       rec.records.forEach(function (r) { all.push(r); byEntry[r.id] = r; });
@@ -1741,7 +1746,11 @@ var TRAINING = (function () {
   }
 
   // One exercise's entries (in time order) as days, marks and records.
-  function walkExercise(ex, list) {
+  // home: the home index's walk. There the dumbbell stops at its heaviest
+  // and progress is reps at it, so more reps at the heaviest weight done
+  // at home is a record too (a home best): heavier, or more reps at the
+  // heaviest. The first session at home sets the mark, as anywhere.
+  function walkExercise(ex, list, home) {
     var mode = weightMode(ex), added = mode === "load" && ex.load === "added";
     var days = [], records = [];
     var w = null, r = null, bar = null, cur = null;
@@ -1775,6 +1784,7 @@ var TRAINING = (function () {
       });
       if (bestW) {
         if (w && harder(bestW.kg, w.kg)) rec = { set: bestW, by: bestW.kg > 0 ? "kg" : "reps" };
+        else if (home && w && bestW.kg === w.kg && bestW.reps > w.reps) rec = { set: bestW, by: "reps" };
         if (!w || harder(bestW.kg, w.kg) || (bestW.kg === w.kg && bestW.reps > w.reps)) w = mark(bestW);
       }
       if (bestR) {
@@ -1987,6 +1997,51 @@ var TRAINING = (function () {
       out.push({ ts: ws, kg: m.kg, sets: m.sets, entries: m.entries });
     }
     return out;
+  }
+
+  // A weekly goal (settings.homeGoal, model.js) against the week
+  // containing weekTs: up to now while it is under way, else the whole
+  // week.
+  //   goal  { k, n, ex }   k: "days" (training days: gym, home, skills, a
+  //         quick log — any day that counts as training), "reps" (counted
+  //         reps of the exercise ex, wherever done, with the sets of a
+  //         skill step that is the same movement: SKILL_TWINS, the step's
+  //         own exercise only, not an easier or harder variation) or "kg"
+  //         (kilos moved at home: moved(), "home"); n: the target
+  //   → { k, n, ex, done, met, left }   left: what is still to do (0 when met)
+  // null with no goal, a goal of a kind nobody knows or a time that isn't
+  // one. A timed exercise or one nobody knows counts 0 reps.
+  var GOAL_KINDS = ["days", "reps", "kg"];
+  function goalWeek(goal, log, weekTs, now) {
+    if (!goal || typeof goal !== "object" || GOAL_KINDS.indexOf(goal.k) === -1 || !validTime(weekTs) || !validTime(now)) return null;
+    var n = Math.round(Number(goal.n));
+    if (!(n >= 1)) return null;
+    var start = weekStart(weekTs), end = addWeeks(start, 1), t = Number(now);
+    var until = Math.min(end, nextDay(t)), list = Array.isArray(log) ? log : [], done = 0;
+    var ex = goal.k === "reps" && typeof goal.ex === "string" ? goal.ex : null;
+    if (goal.k === "days") {
+      var days = workoutDayMap(list, until);
+      Object.keys(days).forEach(function (k) { if (days[k] >= start) done++; });
+    } else if (goal.k === "kg") {
+      done = until > start ? moved(list, start, until, "home").kg : 0;
+    } else {
+      var rec = ex ? exRec(ex) : null;
+      if (rec && !rec.timed) {
+        list.forEach(function (e) {
+          if (!e || typeof e !== "object") return;
+          var ts = timeOf(e);
+          if (!(ts >= start && ts < until) || !Array.isArray(e.sets)) return;
+          if (e.kind === "gym") {
+            if (e.exId !== ex) return;
+            var work = workingSets(e);
+            e.sets.forEach(function (x, i) { if (work[i]) done += num(x); });
+          } else if (!e.kind && !e.variant && skillTwin(e.areaId, e.step) === ex) {
+            e.sets.forEach(function (x) { done += num(x); });
+          }
+        });
+      }
+    }
+    return { k: goal.k, n: n, ex: ex, done: done, met: done >= n, left: Math.max(0, n - done) };
   }
 
   // A day of an added-weight exercise as an estimated 1-rep max with body
@@ -2415,14 +2470,33 @@ var TRAINING = (function () {
     return !own(SKILL_SIDES, areaId) || SKILL_SIDES[areaId] === day.side;
   }
 
+  // The step a ladder is on (areas: state.areas; step 1 where that says
+  // nothing).
+  function areaStep(areas, areaId) {
+    var st = areas && typeof areas === "object" && own(areas, areaId) && areas[areaId] ? Math.round(Number(areas[areaId].step)) : 1;
+    return st >= 1 ? st : 1;
+  }
+
+  // The exercise of the catalogue a skill step is the same movement as
+  // (data.js, SKILL_TWINS), or null.
+  function skillTwin(areaId, step) {
+    if (typeof areaId !== "string" || !own(TWINS, areaId) || !TWINS[areaId]) return null;
+    var k = String(Math.round(Number(step)));
+    var id = own(TWINS[areaId], k) ? TWINS[areaId][k] : null;
+    return typeof id === "string" && exRec(id) ? id : null;
+  }
+
   // The skills a day trains: the ladders whose main group, at the step you
-  // are on (areas: state.areas; step 1 where that says nothing), is one of
-  // the day's. In AREAS order.
-  function daySkills(day, areas) {
+  // are on, is one of the day's. In AREAS order. list: the day's
+  // exercises, when given — a ladder whose step is the same movement as
+  // one of them (skillTwin) is left out: it is on the list already.
+  function daySkills(day, areas, list) {
     return AREA_LIST.filter(function (a) {
-      var st = areas && typeof areas === "object" && own(areas, a.id) && areas[a.id] ? Math.round(Number(areas[a.id].step)) : 1;
-      var top = topGroups(setWeights(a.id, st >= 1 ? st : 1, ""));
-      return top.length > 0 && dayHasSkill(day, top[0], a.id);
+      var st = areaStep(areas, a.id);
+      var top = topGroups(setWeights(a.id, st, ""));
+      if (!(top.length > 0 && dayHasSkill(day, top[0], a.id))) return false;
+      var twin = skillTwin(a.id, st);
+      return !(twin && Array.isArray(list) && list.indexOf(twin) !== -1);
     }).map(function (a) { return a.id; });
   }
 
@@ -2610,7 +2684,8 @@ var TRAINING = (function () {
     var rotation = days.map(function (day, i) {
       var last = seen[i].length ? seen[i][seen[i].length - 1].ts : null, lastHome = null;
       seen[i].forEach(function (date) { if (date.ex.some(function (it) { return it.home; })) lastHome = date.ts; });
-      return { name: String(day.name), groups: dayGroupsOf(day), last: last, lastHome: lastHome, exercises: holds(i), skills: home ? daySkills(day, o.areas) : [] };
+      var list = holds(i);
+      return { name: String(day.name), groups: dayGroupsOf(day), last: last, lastHome: lastHome, exercises: list, skills: home ? daySkills(day, o.areas, list) : [] };
     });
     var setsToday = dict();
     if (todayDate) todayDate.skill.forEach(function (sk) { setsToday[sk.areaId] = (setsToday[sk.areaId] || 0) + sk.n; });
@@ -2771,8 +2846,24 @@ var TRAINING = (function () {
   //                    { kind: "good" }    nothing else, and every group on target
   //                  A week under way gets no "low", "high" or "good": it isn't
   //                  over; nor does a week with no training ("empty" says it).
+  //   home           a week with something done at home in it; else null:
+  //                    { days, kg, prevKg, sets, bests, goal }
+  //                    days    days of it with an entry done at home
+  //                    kg      kilos moved at home (moved(), "home")
+  //                    prevKg  the same for the week before, or null when
+  //                            nothing was done at home in it
+  //                    sets    counted sets done at home
+  //                    bests   what was set at home, oldest first:
+  //                            { exId, ts, kg, reps, by, home } — home true:
+  //                            a home best (the home index's records, kept
+  //                            apart from the gym's); false: a record of
+  //                            bodyweight work done at home (the gym's)
+  //                    goal    goalWeek() for the goal given, else null
+  //                  The gym's numbers stay the gym's: a home session with
+  //                  weights is in none of the above but home (gymIndex).
   // null for a time that isn't one. x: the log's index (gymIndex), if at hand.
-  function weekReport(log, weekTs, vol, now, x) {
+  // goal: the weekly goal (settings.homeGoal), for the home part.
+  function weekReport(log, weekTs, vol, now, x, goal) {
     if (!validTime(weekTs) || !validTime(now)) return null;
     var start = weekStart(weekTs), end = addWeeks(start, 1), t = Number(now);
     var current = t >= start && t < end, at = current ? t : end - 1, until = nextDay(at);
@@ -2891,13 +2982,43 @@ var TRAINING = (function () {
     if (!current && !trained) notes.unshift({ kind: "empty" });
     if (!current && trained && !notes.length && groups.every(function (r) { return r.sets >= r.lo; })) notes.push({ kind: "good" });
 
+    // At home: what was done there, against home weeks only.
+    var homeIds = dict(), homeDays = dict(), homeSets = 0;
+    list.forEach(function (e) {
+      if (!e || typeof e !== "object" || e.kind !== "gym" || placeOf(e) !== "home") return;
+      var ts = timeOf(e);
+      if (!(ts >= start && ts < until) || !Array.isArray(e.sets)) return;
+      var work = workingSets(e), n = 0;
+      e.sets.forEach(function (x2, i2) { if (work[i2]) n++; });
+      homeIds[e.id] = true;
+      homeSets += n;
+      if (n > 0) homeDays[dateStr(ts)] = true;
+    });
+    var home = null;
+    if (Object.keys(homeIds).length) {
+      var hidx = asIndex(idx, "home"), bests = [];
+      hidx.records.forEach(function (r2) {
+        if (r2.ts >= start && r2.ts < until) bests.push({ exId: r2.exId, ts: r2.ts, kg: r2.kg, reps: r2.reps, by: r2.by, home: true });
+      });
+      recs.forEach(function (r2) {
+        if (homeIds[r2.id]) bests.push({ exId: r2.exId, ts: r2.ts, kg: r2.kg, reps: r2.reps, by: r2.by, home: false });
+      });
+      bests.sort(function (a, b) { return (a.ts - b.ts) || cmpStr(a.exId, b.exId); });
+      var prevMoved = moved(list, last, start, "home");
+      home = {
+        days: Object.keys(homeDays).length, kg: moved(list, start, until, "home").kg,
+        prevKg: prevMoved.entries ? prevMoved.kg : null, sets: homeSets, bests: bests,
+        goal: goalWeek(goal, list, start, at)
+      };
+    }
+
     return {
       start: start, end: end, current: current,
       workouts: perWeekN[start] || 0, workoutsAvg: avg(function (w) { return perWeekN[w] || 0; }),
       sets: quarter(total), setsAvg: avg(weekSets),
       groups: groups, history: history, perWeek: perWeek, streak: weekStreak(list, at), when: when,
       records: recs, progress: progress(idx, at), strength: strong, lifts: main.slice(0, 3),
-      body: body, notes: notes.slice(0, 4)
+      body: body, notes: notes.slice(0, 4), home: home
     };
   }
 
@@ -3174,6 +3295,9 @@ var TRAINING = (function () {
     moved: moved,
     movedWeeks: movedWeeks,
     homeApart: homeApart,
+    goalWeek: goalWeek,
+    GOAL_KINDS: GOAL_KINDS,
+    skillTwin: skillTwin,
     placeOf: placeOf,
     HOME_TOP_REPS: HOME_TOP_REPS,
     bodyBest: bodyBest,

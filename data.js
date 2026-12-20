@@ -8,7 +8,7 @@
    ============================================================ */
 
 /* Build stamp: app.js refuses to run on files from two different releases. */
-const DATA_BUILD = "milo-v35";
+const DATA_BUILD = "milo-v36";
 
 const AREAS = [
   {
@@ -1576,6 +1576,18 @@ const HOME_DEFAULTS = {
    exercise of the catalogue that isn't timed, every share above 0 and at
    most 1 (tests/data-test.js). */
 const BODYWEIGHT_SHARE = { pushup_std: 0.64, pushup_close: 0.64, pushup_wide: 0.64, pushup_decline: 0.7 };
+
+/* A skill step that is the same movement as an exercise of the catalogue:
+   { areaId: { step: exId } }. A home day lists a ladder's step (the skills
+   that train the day) unless its twin is on the day's list already, so
+   the same exercise isn't there twice; the exercise is what counts the
+   kilos, records and bests. Each step's own instructions describe the
+   exercise: a full push-up, a push-up with the hands touching, a full
+   pull-up. Every area, step and id is real (tests/data-test.js). */
+const SKILL_TWINS = {
+  pushup: { 5: "pushup_std", 6: "pushup_close" },
+  pullup: { 5: "pullup_std" }
+};
 
 /* Which side of a push / pull split a skill is on, for a skill whose main
    group is shoulders or arms (one that isn't listed counts on both). */

@@ -306,8 +306,9 @@ section("data v7: your circuit and its rest, kept in settings");
     routine: { split: "off", mode: "bw", sessionIndex: 0, override: null }, pm: {}, snapshots: [], milestones: [], deleted: [], exercises: [] });
   const v6 = S(base());
   eq("data v6 becomes the current version with the catalogue's circuit and rest, unstamped", [v6.v, v6.settings.circuit, v6.settings.circuitRest, v6.pm.circuit, v6.pm.circuitRest], [M.MODEL_VERSION, null, null, 0, 0]);
-  eq("settings in this order (data v8: the dumbbell at home last, 10 kg unless set, unstamped)", [Object.keys(v6.settings), v6.settings.homeKg, v6.pm.homeKg],
-    [["restSeconds", "restGym", "autoRest", "ghostBase", "vol", "keepAwake", "circuit", "circuitRest", "homeKg"], 10, 0]);
+  eq("settings in this order (data v8: the dumbbell at home, 10 kg unless set; v9: the weekly goal last, none unless set; both unstamped)",
+    [Object.keys(v6.settings), v6.settings.homeKg, v6.pm.homeKg, v6.settings.homeGoal, v6.pm.homeGoal],
+    [["restSeconds", "restGym", "autoRest", "ghostBase", "vol", "keepAwake", "circuit", "circuitRest", "homeKg", "homeGoal"], 10, 0, null, 0]);
   const withC = (c, r, pm) => { const b = base(); b.v = 7; b.settings.circuit = c; b.settings.circuitRest = r; b.pm = pm || {}; return S(b); };
   eq("a circuit is kept as it is, in its order", withC(["leg_flutter", "star_crunch", "plank", "x_hollow"], 15, { circuit: 9, circuitRest: 9 }).settings, Object.assign({}, v6.settings, { circuit: ["leg_flutter", "star_crunch", "plank", "x_hollow"], circuitRest: 15 }));
   eq("…an empty one too: a circuit you emptied stays empty", withC([], null, { circuit: 9 }).settings.circuit, []);
@@ -328,6 +329,35 @@ section("data v7: your circuit and its rest, kept in settings");
   eq("going back to the catalogue's (null) is a change like any other", M.merge(A, withC(null, null, { circuit: 150 })).settings.circuit, null);
   const old = base(); old.pm = { restSeconds: 300 };
   eq("data from a device still on v6 can't undo them: it doesn't carry the fields", (() => { const m = M.merge(A, Object.assign(clone(old), { v: 6 })); return [m.settings.circuit, m.pm.circuit]; })(), [["leg_flutter", "bicycle"], 100]);
+}
+
+section("data v9: a weekly goal at home, kept in settings");
+{
+  const J = JSON.stringify;
+  const eq = (name, got, want) => check(name, J(got) === J(want), "expected " + J(want) + "\n       got      " + J(got));
+  const base = () => ({ v: 8, areas: {}, log: [], settings: { restSeconds: 180, restGym: 50, autoRest: true, ghostBase: null, vol: [10, 20], keepAwake: false, circuit: null, circuitRest: null, homeKg: 10 },
+    routine: { split: "off", mode: "bw", sessionIndex: 0, override: null }, pm: {}, snapshots: [], milestones: [], deleted: [], exercises: [] });
+  const withG = (g, pm) => { const b = base(); b.v = 9; b.settings.homeGoal = g; b.pm = pm || {}; return S(b); };
+  const v8 = S(base());
+  eq("data v8 becomes the current version with no goal, unstamped", [v8.v, v8.settings.homeGoal, v8.pm.homeGoal], [M.MODEL_VERSION, null, 0]);
+  eq("each kind is kept, as { k, n, ex }: days, reps of an exercise, kilos",
+    [withG({ k: "days", n: 4 }).settings.homeGoal, withG({ k: "reps", n: 100, ex: "pullup_std" }).settings.homeGoal, withG({ k: "kg", n: 12000 }).settings.homeGoal],
+    [{ k: "days", n: 4, ex: null }, { k: "reps", n: 100, ex: "pullup_std" }, { k: "kg", n: 12000, ex: null }]);
+  eq("the target is a whole number in range (rounded): days 1–7, reps 1–10000, kilos 1–1000000",
+    [{ k: "days", n: 7 }, { k: "days", n: 8 }, { k: "days", n: 0 }, { k: "days", n: 3.6 }, { k: "days", n: "5" }, { k: "reps", n: 10000, ex: "a" }, { k: "reps", n: 10001, ex: "a" },
+      { k: "kg", n: 1000000 }, { k: "kg", n: 1000001 }, { k: "kg", n: -5 }, { k: "kg", n: true }, { k: "kg", n: null }, { k: "kg", n: "x" }].map(g => J(M.sanitizeHomeGoal(g))),
+    [J({ k: "days", n: 7, ex: null }), "null", "null", J({ k: "days", n: 4, ex: null }), J({ k: "days", n: 5, ex: null }), J({ k: "reps", n: 10000, ex: "a" }), "null",
+      J({ k: "kg", n: 1000000, ex: null }), "null", "null", "null", "null", "null"]);
+  eq("a reps goal needs an exercise id (by format: one nobody knows yet is kept); the other kinds drop one",
+    [{ k: "reps", n: 50 }, { k: "reps", n: 50, ex: "<b>" }, { k: "reps", n: 50, ex: "x_own" }, { k: "reps", n: 50, ex: 7 }, { k: "days", n: 3, ex: "pullup_std" }].map(g => J(M.sanitizeHomeGoal(g))),
+    ["null", "null", J({ k: "reps", n: 50, ex: "x_own" }), "null", J({ k: "days", n: 3, ex: null })]);
+  eq("anything else is no goal", [null, undefined, "days:4", 4, [4], { k: "laps", n: 3 }, { k: "constructor", n: 3 }, { n: 3 }].map(g => withG(g).settings.homeGoal), Array(8).fill(null));
+  eq("a goal always carries a stamp", [withG({ k: "days", n: 4 }).pm.homeGoal, withG(null).pm.homeGoal], [1, 0]);
+  check("sanitizing is idempotent with one", J(S(withG({ k: "reps", n: 100, ex: "pullup_std" }, { homeGoal: 9 }))) === J(withG({ k: "reps", n: 100, ex: "pullup_std" }, { homeGoal: 9 })));
+  const A = withG({ k: "days", n: 4 }, { homeGoal: 100 }), B = withG({ k: "kg", n: 9000 }, { homeGoal: 200 });
+  eq("two devices: the later goal wins, in either order", [M.merge(A, B).settings.homeGoal, J(M.merge(A, B)) === J(M.merge(B, A))], [{ k: "kg", n: 9000, ex: null }, true]);
+  eq("removing it (null) is a change like any other", M.merge(A, withG(null, { homeGoal: 150 })).settings.homeGoal, null);
+  eq("data from a device still on v8 can't undo it: it doesn't carry the field", (() => { const m = M.merge(A, Object.assign(clone(base()), { pm: { restSeconds: 300 } })); return [m.settings.homeGoal, m.pm.homeGoal]; })(), [{ k: "days", n: 4, ex: null }, 100]);
 }
 
 h.done(__filename);

@@ -57,6 +57,17 @@ Four tabs along the bottom, with **＋ Log** in the middle of them:
   of it): today against the last home session of the same day, this week
   against last week, and a chart of the weeks at home. The mode and the
   dumbbell are saved and synced (data v8).
+- **Home bests and a weekly goal.** At home, a set with weights heavier than
+  any before there, or with more reps at the heaviest weight (the dumbbell
+  only goes so far), is a home best 🏅: shown while you log, in History, in
+  the exercise and in the records list (**Home bests**), apart from the gym's
+  records. The Kilos moved card has **Set a weekly goal**: training days (any
+  kind counts), reps of one exercise (gym sets wherever done, warm-ups out,
+  plus the skill step that is the same movement: Full Pushups, Close Pushups,
+  Full Pullups) or kilos moved at home, with what is left and the days to do
+  it in, Monday to Sunday. The goal is saved and synced (data v9). A home day
+  lists a skill only when its step isn't already an exercise of the day: at
+  step 5 of Pullups, the day's Pull-up is that step.
 - **Body.** This week's hard sets for chest, back, shoulders, arms, abs and legs
   — Monday to Sunday, against a target of 10–20 sets (20–40 for arms and legs,
   which are several muscles each; change it in Settings) — with where an even
@@ -182,8 +193,11 @@ Four tabs along the bottom, with **＋ Log** in the middle of them:
   days, a weigh-in overdue); hard sets per group against the target, a 12-week
   grid of every group, which gym exercises went up, each group's strength over
   12 weeks, the main lifts' charts, training days a week over 26 weeks, when
-  you train (weekday by part of the day), and body weight. All worked out on
-  the phone from the log (`TRAINING.weekReport`); nothing is stored.
+  you train (weekday by part of the day), and body weight. A week with home
+  sessions in it has an **At home** part: days and sets at home, kilos moved
+  against the week before at home, the home bests and records set there, and
+  the weekly goal. All worked out on the phone from the log
+  (`TRAINING.weekReport`); nothing is stored.
 - **Body weight in pull-ups, chin-ups and dips.** Once you have weighed in,
   their chart is the estimated 1-rep max with your body in — your weight that
   day plus what you added — so sets with and without added weight sit on one

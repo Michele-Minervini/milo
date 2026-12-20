@@ -128,7 +128,7 @@ function makeGen(seed) {
   function state5() {
     const s = state();
     if (!s || typeof s !== "object" || Array.isArray(s) || !s.areas || typeof s.areas !== "object") return s;
-    s.v = pick([6, 6, 5, 5, 7, "7", 8, "8"]);
+    s.v = pick([6, 6, 5, 5, 7, "7", 8, "8", 9, "9"]);
     s.log = Array.from({ length: Math.floor(rnd() * 7) }, entry5);
     s.settings = Object.assign({}, typeof s.settings === "object" ? s.settings : {}, {
       restGym: pick([90, 120, 4, null]),
@@ -137,6 +137,10 @@ function makeGen(seed) {
       keepAwake: pick([true, false, 1])
     });
     maybe(0.5, () => { s.settings.homeKg = pick([10, 0, 7.5, "12,5", 101, -2, "x", null]); });
+    maybe(0.5, () => {
+      s.settings.homeGoal = pick([null, { k: "days", n: 4 }, { k: "days", n: 9 }, { k: "reps", n: 100, ex: "pullup_std" }, { k: "reps", n: 100 },
+        { k: "kg", n: 10000, ex: "pullup_std" }, { k: "kg", n: "5000" }, { k: "laps", n: 3 }, [4], "days:4", { k: "reps", n: 0, ex: "x_own" }]);
+    });
     s.routine = {
       split: pick(["off", "bb3", "bb6", "five", "Five!", ""]),
       mode: pick(["bw", "gym", "GYM", 3, "body", "home"]),
