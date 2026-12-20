@@ -2694,6 +2694,30 @@
       "</div>";
   }
 
+  /* ---------- A form's note ----------
+     Behind "＋ Note" until there is one: hardly any entry has one, and the
+     box took room on every sheet. A note already there shows the box;
+     "＋ Note" opens it for that sheet (draft.noteOpen) and puts the cursor
+     in it. */
+  function noteHTML(id, draft, placeholder) {
+    if (!(draft && (draft.note || draft.noteOpen))) {
+      return '<button type="button" class="linkbtn noteadd" data-note="' + id + '">&#65291; Note</button>';
+    }
+    return '<h4><label for="' + id + '">Note (optional)</label></h4>' +
+      '<textarea id="' + id + '" class="lognote" rows="2" maxlength="280" placeholder="' + placeholder + '">' + esc(draft.note || "") + "</textarea>";
+  }
+  // read: the form's own reader, so nothing typed is lost to the redraw.
+  function wireNoteAdd(sheet, draft, read) {
+    var b = $(".noteadd", sheet);
+    if (!b || !draft) return;
+    b.addEventListener("click", function () {
+      if (read) read(sheet);
+      draft.noteOpen = true;
+      renderSheet();
+      focusIn($("#sheet"), "#" + b.getAttribute("data-note"));
+    });
+  }
+
   /* ---------- Quick gym log: working sets per muscle group ----------
 
      One log entry { kind: "quick", groups: { group: sets } } for a whole
@@ -2809,8 +2833,7 @@
       '<p class="hint qhint">Tap what you trained. Hard sets only, no warm-ups.</p>' +
       '<ul class="qgroups" aria-labelledby="qgLabel">' + rows + "</ul>" +
       '<p class="hint qsum" id="quickSum">' + quickSummary() + "</p>" +
-      "<h4>Note (optional)</h4>" +
-      '<textarea id="quickNote" class="lognote" rows="2" maxlength="280" aria-label="Note (optional)" placeholder="Exercises, weights, how it felt">' + esc(d.note || "") + "</textarea>" +
+      noteHTML("quickNote", d, "Exercises, weights, how it felt") +
       (editing ? '<button type="button" class="btn danger wide qdel" id="deleteQuick">Delete this quick gym log</button>' : "") +
       "</div>" +
       '<div class="sheet-foot">' +
@@ -2917,6 +2940,7 @@
 
     var note = $("#quickNote", sheet);
     if (note) note.addEventListener("input", function () { quickDraft.note = note.value; });
+    wireNoteAdd(sheet, quickDraft, readQuickInputs);
 
     saveBtn.addEventListener("click", saveQuick);
 
@@ -3101,8 +3125,7 @@
       '<p class="hint">Around your middle at the navel, tape level and snug, after breathing out. Leave it empty to skip' +
       (waist ? "; last measured " + esc(fmtKg(waist.cm)) + " cm, " + esc(dayYear(waist.ts)) : "") + ".</p>" +
       '<p class="hint">To compare like with like: the same day each week, in the morning, before you eat or drink.</p>' +
-      "<h4>Note (optional)</h4>" +
-      '<textarea id="bwNote" class="lognote" rows="2" maxlength="280" aria-label="Note (optional)" placeholder="Evening, after a big dinner, a different scale">' + esc(d.note || "") + "</textarea>" +
+      noteHTML("bwNote", d, "Evening, after a big dinner, a different scale") +
       (editing ? '<button type="button" class="btn danger wide qdel" id="deleteWeigh">Delete this weigh-in</button>' : "") +
       "</div>" +
       '<div class="sheet-foot"><button type="button" class="btn primary wide" id="saveWeigh"' + (String(d.kg).trim() === "" ? " disabled" : "") + ">" +
@@ -3206,6 +3229,7 @@
     var waistIn = $("#bwWaist", sheet), note = $("#bwNote", sheet);
     if (waistIn) waistIn.addEventListener("input", function () { d.waist = waistIn.value; });
     if (note) note.addEventListener("input", function () { d.note = note.value; });
+    wireNoteAdd(sheet, d, readWeighInputs);
     saveBtn.addEventListener("click", saveWeigh);
 
     var del = $("#deleteWeigh", sheet);
@@ -4635,8 +4659,7 @@
       "Tap a set&#8217;s number to make it <b>W</b>, a warm-up: it stays in the log but isn&#8217;t counted.</p>" +
       '<div class="btnrow"><button class="btn" id="gymAddSet" type="button">&#65291; Add set</button>' +
       (d.rows.length > 1 ? '<button class="btn" id="gymRemoveSet" type="button">Remove last set</button>' : "") + "</div>" +
-      "<h4>Note (optional)</h4>" +
-      '<textarea id="gymNote" class="lognote" rows="2" maxlength="280" placeholder="Seat height, grip, how it felt">' + esc(d.note || "") + "</textarea>" +
+      noteHTML("gymNote", d, "Seat height, grip, how it felt") +
       (d.entryId ? '<button type="button" class="btn danger wide qdel" id="gymDelete">Delete this exercise from the log</button>' : "") +
       "</div>" +
       '<div class="sheet-foot gymfoot"><button type="button" class="btn wide" id="gymDone">Done</button>' +
@@ -4951,6 +4974,7 @@
       renderSheet();
       focusIn($("#sheet"), d.rows.length > 1 ? "#gymRemoveSet" : "#gymAddSet");
     });
+    wireNoteAdd(sheet, d, readGymInputs);
     var note = $("#gymNote", sheet);
     if (note) note.addEventListener("change", function () {
       d.note = note.value;
@@ -6284,8 +6308,7 @@
       '<button class="btn addset" id="addSet">&#65291; Add ' + (timed ? "hold" : "set") + "</button>" +
       "<h4>Rest timer</h4>" +
       '<div class="restrow">' + presets + "</div>" +
-      "<h4>Note (optional)</h4>" +
-      '<textarea id="logNote" class="lognote" rows="2" placeholder="How did it feel?">' + esc(logDraft.note || "") + "</textarea>" +
+      noteHTML("logNote", logDraft, "How did it feel?") +
       '<button class="btn primary wide" id="saveLog" style="--area:' + color + '">Save session</button>' +
       (logDraft.editId ? '<button class="btn danger wide qdel" id="deleteLog" type="button">Delete this session</button>' : "") +
       "</div>";
@@ -7078,6 +7101,7 @@
 
     if (view.t === "log") {
       var la = view.a, ls = view.s;
+      wireNoteAdd(sheet, logDraft, readLogInputs);
       var addBtn = $("#addSet", sheet);
       if (addBtn) addBtn.addEventListener("click", function () {
         readLogInputs();

@@ -1883,6 +1883,7 @@ button.cal-cell:active { background: var(--grid); }
 .dayslots { display: flex; align-items: center; gap: 8px; margin: 0 2px 14px; font-size: 0.76rem; color: var(--muted); }
 .dayslots .slots { margin: 0; }
 .tabpane .stack > .linkbtn { margin-top: 6px; }
+.noteadd { display: block; margin: 14px 0 4px; }
 
 /* ---------- Sheets ---------- */
 @media (max-width: 699px) {
