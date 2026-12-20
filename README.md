@@ -236,19 +236,22 @@ Four tabs along the bottom, with **＋ Log** in the middle of them:
 - **Swaps.** Each step offers alternatives that fit it — negatives, paused and
   tempo reps, grip changes, holds. Easier ones are marked *practice*: they get
   logged, but they can't award a standard you didn't earn.
-- **Exercise library.** Every area's ten steps in one list, each with what it
-  trains and the reps and sets for all three standards.
+- **Skill ladders** (below the cards on Skills). Every area's ten steps in one
+  list, each with what it trains and the reps and sets for all three
+  standards. Next to it, **Skills options**: a skills routine as your weekly
+  plan (it takes the place of a gym split), the "where I started" line, and
+  the progress link.
 - **Week plan** (the link on Today's card). The whole rotation at a glance.
   For a gym split: each day with its exercises and when it was last trained,
   and "Do this today" to switch. For a skills routine: what each area needs
   next and the rungs beyond it.
 - **Ghost radar.** Toggle "Show where I started" to see your past shape behind
-  today's. Settings can re-zero that line to today — handy at the start of a new
-  training block — without touching your sessions or your steps.
+  today's. Skills options can re-zero that line to today — handy at the start
+  of a new training block — without touching your sessions or your steps.
 - Everything is saved automatically in the browser (`localStorage`) — no
-  account, no server, no cost. Settings gives you a quick progress **link**
-  (progress only, also as a scannable **QR code**) and a full **backup file**
-  (progress + history) to move between devices.
+  account, no server, no cost. Skills options gives you a quick progress
+  **link** (your six steps only, also as a scannable **QR code**) and Settings
+  a full **backup file** (progress + history) to move between devices.
 - **Optional cloud sync.** Turn it on once and your phone and laptop keep each
   other up to date by themselves — see [Cloud sync setup](#cloud-sync-setup).
 - Works offline and can be installed on the iPhone home screen: in Safari open

@@ -5936,7 +5936,8 @@
       case "week": return "Week plan";
       case "home": return "Training at home";
       case "goal": return "Weekly goal";
-      case "library": return "Library";
+      case "library": return "Skill ladders";
+      case "skillopts": return "Skills options";
       case "day": return dayLabel(dateFromKey(v.d));
       case "quick": return "Quick gym log";
       case "volinfo": return "How it's counted";
@@ -6089,6 +6090,7 @@
     else if (view.t === "exercise" && TRAINING.exercise(view.x)) sheet.innerHTML = exercisePaneHTML(view.x);
     else if (view.t === "exform" && exFormDraft) sheet.innerHTML = exFormPaneHTML();
     else if (view.t === "settings") sheet.innerHTML = settingsPaneHTML();
+    else if (view.t === "skillopts") sheet.innerHTML = skillOptionsPaneHTML();
     else {
       // A view this version doesn't know (or one whose data has gone): drop it.
       uiStack.pop();
@@ -6611,7 +6613,7 @@
       "</div>";
   }
 
-  /* ---------- Exercise library ---------- */
+  /* ---------- Skill ladders (the six, every step) ---------- */
 
   function libraryPaneHTML() {
     var rows = CARD_ORDER.map(function (id) {
@@ -6625,9 +6627,9 @@
         '<span class="libwhere">You&#8217;re on step ' + st.step + " &middot; " + esc(a.steps[st.step - 1].name) + "</span></span>" +
         '<span class="chev">&#8250;</span></button>';
     }).join("");
-    return sheetHead({ title: "&#128218; Exercise library", sub: "", back: true, backLabel: "Home" }) +
+    return sheetHead({ title: "&#128218; Skill ladders", sub: "" }) +
       '<div class="sheet-body library">' +
-      "<p>Every movement, all ten steps, with the reps and sets that count at each level. Pick an area.</p>" +
+      "<p>The six bodyweight ladders, all ten steps each, with the reps and sets that count at each level. Pick one.</p>" +
       '<div class="librows">' + rows + "</div>" +
       "</div>";
   }
@@ -6818,6 +6820,34 @@
       "</div>";
   }
 
+  // Skills options (from the Skills tab): what is only about the six
+  // ladders — a skills routine as the weekly plan, the radar's "where I
+  // started" line, and the progress link with your six steps.
+  function skillOptionsPaneHTML() {
+    var cur = state.routine.split, on = routineOn();
+    var chip = function (val, label) {
+      var sel = val === "off" ? false : cur === val;
+      return '<button class="chip' + (sel ? " sel" : "") + '" type="button" data-routine="' + val + '" aria-pressed="' + sel + '">' + label + "</button>";
+    };
+    return sheetHead({ title: "Skills options", sub: "The six ladders" }) +
+      '<div class="sheet-body settings">' +
+      '<h4 id="skRoutineL">Skills routine</h4>' +
+      "<p>Spreads the six ladders over the week as your weekly plan, and Today shows the day&#8217;s. It takes the place of a gym split" +
+      (gymPlan() ? " (yours now: <b>" + esc(gymPlan().name) + "</b>)" : "") + ".</p>" +
+      '<div class="chips" role="group" aria-labelledby="skRoutineL">' + [2, 3, 6].map(function (d) { return chip("bb" + d, d + " days"); }).join("") +
+      (on ? chip("off", "No plan") : "") + "</div>" +
+      (on ? '<div class="routine-preview">' + routinePreviewHTML() + "</div>" : "") +
+      ghostSectionHTML() +
+      "<h4>Progress link</h4>" +
+      "<p>Carries your six step numbers only — no sessions, no history. A backup file (Settings) is better for moving to a new device; this is for sending someone your positions.</p>" +
+      '<div class="copyrow"><input type="text" readonly id="shareUrl" value="' + esc(shareURL()) + '"><button class="btn" id="copyBtn">Copy</button></div>' +
+      '<div class="btnrow"><button class="btn" id="qrBtn">&#9636; Show QR code</button></div>' +
+      '<div id="qrbox" class="qrbox"></div>' +
+      '<div class="copyrow"><input type="text" id="importCode" placeholder="Paste a progress link&#8230;" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="btn" id="importBtn">Import</button></div>' +
+      "</div>";
+  }
+  function openSkillOptions() { pushView({ t: "skillopts" }); }
+
   // Two faces: an off state that walks you through the one-off setup, and an on
   // state that just reports and lets you add another device.
   // How full the sync record is: { pct, over } — or null when sync is off or
@@ -6877,7 +6907,7 @@
   }
 
   function settingsPaneHTML() {
-    var url = shareURL(), space = syncSpace();
+    var space = syncSpace();
     // One weekly plan at a time: a gym split, a skills rotation, or none. A
     // split a newer version added shows as none here, and is left alone
     // until something else is tapped.
@@ -6887,7 +6917,6 @@
       return '<button class="chip' + (on ? " sel" : "") + '" type="button" data-routine="' + val + '" aria-pressed="' + on + '">' + label + "</button>";
     };
     var gymChips = TRAINING.splits().map(function (sp) { return planChip(sp.id, esc(sp.name)); }).join("");
-    var skillChips = [2, 3, 6].map(function (d) { return planChip("bb" + d, d + " days"); }).join("");
     var planPreview = gp
       ? '<div class="routine-preview">' + gp.days.map(function (d, i) {
           return '<div class="rp-row"><span class="rp-day">Day ' + (i + 1) + '</span><span class="rp-moves"><b>' + esc(d.name) + "</b>: " + esc(planDayText(d, ", ")) + "</span></div>";
@@ -6907,7 +6936,7 @@
       '<div class="sheet-body settings">' +
       warnings +
       '<h4 id="planSection">Weekly plan</h4>' +
-      "<p>Pick one, and Today shows what to do. A <b>gym split</b> turns through its days as you train them; a <b>skills routine</b> spreads the six ladders over the week.</p>" +
+      "<p>Pick a <b>gym split</b> and Today shows what to do: it turns through its days as you train them.</p>" +
       '<p class="planlab" id="planGymL">Gym split</p>' +
       '<div class="chips" role="group" aria-labelledby="planGymL">' + gymChips + "</div>" +
       '<p class="hint"><b>5 days</b>: legs, back + shoulders, chest, arms, abs. <b>6 days</b>: shoulders, chest, back, arms, legs, abs. ' +
@@ -6921,14 +6950,14 @@
         }).join("") + "</div>" +
         (homeMode() ? '<p class="hint">At home with ' + (homeKg() > 0 ? "a dumbbell up to " + esc(fmtW(homeKg())) + " kg" : "no dumbbell") +
           '. <button class="linkbtn inl" id="homeOpenBtn" type="button">Change</button></p>' : "") : "") +
-      '<p class="planlab" id="planSkillL">Skills routine</p>' +
-      '<div class="chips" role="group" aria-labelledby="planSkillL">' + skillChips + "</div>" +
       '<div class="chips planoff">' + planChip("off", "No plan") + "</div>" +
+      // The skills routine, the other kind of plan, is with the ladders.
+      '<p class="hint">' + (routineOn() ? "Your plan is a <b>skills routine</b>." : "Rather plan the six skill ladders?") +
+      ' <button class="linkbtn inl" id="skillOptsBtn" type="button">Skills options</button></p>' +
       planPreview +
       volTargetsHTML() +
       restSettingsHTML() +
       syncSectionHTML(space) +
-      ghostSectionHTML() +
       "<h4>Backup</h4>" +
       "<p>A file with everything — your steps and every session you&#8217;ve logged.</p>" +
       '<div class="btnrow"><button class="btn" id="downloadBtn">&#11015; Download backup</button><button class="btn" id="restoreBtn">&#11014; Restore from file</button></div>' +
@@ -6938,12 +6967,7 @@
       "<details><summary>More</summary>" +
       '<div class="more-body">' +
       "<p>Browsers can clear data for sites you haven&#8217;t opened in a while, so keep a backup file somewhere safe. On iPhone, the home-screen app holds onto data more reliably than a Safari tab.</p>" +
-      "<h5>Progress link</h5>" +
-      "<p>Carries your six step numbers only — no sessions, no history. The backup file above is better for moving to a new device; this is for sending someone your positions.</p>" +
-      '<div class="copyrow"><input type="text" readonly id="shareUrl" value="' + esc(url) + '"><button class="btn" id="copyBtn">Copy</button></div>' +
-      '<div class="btnrow"><button class="btn" id="qrBtn">&#9636; Show QR code</button></div>' +
-      '<div id="qrbox" class="qrbox"></div>' +
-      '<div class="copyrow"><input type="text" id="importCode" placeholder="Paste a progress link&#8230;" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="btn" id="importBtn">Import</button></div>' +
+      "<p>Your six step numbers alone can also go as a link: Skills tab, Skills options.</p>" +
       safetyCopiesHTML() +
       "<h5>Start over</h5>" +
       '<div class="btnrow">' +
@@ -6955,6 +6979,84 @@
       '<p class="hint buildline">Build ' + esc(BUILD) + " &middot; data v" + esc(String(state.v)) + "</p>" +
       "</div></details>" +
       "</div>";
+  }
+
+  // The weekly plan's chips (Settings: the gym splits and No plan; Skills
+  // options: the skills routines).
+  function wireRoutineChips(sheet) {
+    sheet.querySelectorAll("[data-routine]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var split = b.getAttribute("data-routine");
+        // Only rewind a skills rotation when the plan actually changes; a
+        // gym split has nothing to rewind (its day comes from the log), and
+        // a day picked by hand belonged to the plan before.
+        if (split !== state.routine.split) {
+          setPref("split", split);
+          if (split !== "off") setPref("sessionIndex", 0);
+          if (state.routine.override) setPref("override", null);
+        }
+        var ok = saveState();
+        refresh();
+        renderSheet();
+        focusIn($("#sheet"), '[data-routine="' + split + '"]');
+        if (!ok) toast(notSavedMsg());
+      });
+    });
+  }
+  // The radar's "where I started" line: from today's levels, or back to the
+  // first day.
+  function wireGhostSection(sheet) {
+    var ghostReset = $("#ghostResetBtn", sheet);
+    if (ghostReset) ghostReset.addEventListener("click", function () {
+      // Freeze today's shape as the baseline.
+      setPref("ghostBase", { d: dateStr(nowMs()), v: currentRadarVals() });
+      var ok = saveState();
+      ghostOn = false;
+      refresh();
+      renderSheet();
+      toast(ok ? "Today's levels are now your starting point \u2713" : notSavedMsg());
+    });
+    var ghostAll = $("#ghostAllBtn", sheet);
+    if (ghostAll) ghostAll.addEventListener("click", function () {
+      setPref("ghostBase", null);
+      var ok = saveState();
+      refresh();
+      renderSheet();
+      toast(ok ? "Back to your first day" : notSavedMsg());
+    });
+  }
+  // The progress link: copy, QR code, import.
+  function wireProgressLink(sheet) {
+    var copyB = $("#copyBtn", sheet), qrB = $("#qrBtn", sheet), importB = $("#importBtn", sheet);
+    if (copyB) copyB.addEventListener("click", function () {
+      var input = $("#shareUrl", sheet);
+      var fallback = function () {
+        input.select();
+        input.setSelectionRange(0, 99999);
+        var ok = false;
+        try { ok = document.execCommand("copy"); } catch (err) { ok = false; }
+        toast(ok ? "Progress link copied \u2713" : "Copy failed — select the text and copy it manually");
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(input.value).then(function () { toast("Progress link copied \u2713"); }, fallback);
+      } else {
+        fallback();
+      }
+    });
+    if (qrB) qrB.addEventListener("click", function () {
+      var box = $("#qrbox", sheet);
+      if (box.childNodes.length) { box.innerHTML = ""; this.innerHTML = "&#9636; Show QR code"; }
+      // Only flip to "Hide" if a code actually rendered.
+      else { this.innerHTML = renderQR(box, shareURL()) ? "&#9636; Hide QR code" : "&#9636; Show QR code"; }
+    });
+    if (importB) importB.addEventListener("click", function () {
+      var incoming = decodeBackup($("#importCode", sheet).value);
+      if (!incoming) { toast("That doesn't look like a progress link"); return; }
+      if (confirm("Import this progress? It will replace the progress saved on this device.")) {
+        applyImport(incoming);
+        renderSheet();
+      }
+    });
   }
 
   function wireSyncSection(sheet) {
@@ -7270,30 +7372,19 @@
       });
     }
 
+    if (view.t === "skillopts") {
+      wireRoutineChips(sheet);
+      wireGhostSection(sheet);
+      wireProgressLink(sheet);
+    }
+
     if (view.t === "settings") {
       wireSyncSection(sheet);
       wireVolTargets(sheet);
       wireRestSettings(sheet);
 
-      var ghostReset = $("#ghostResetBtn", sheet);
-      if (ghostReset) ghostReset.addEventListener("click", function () {
-        // Freeze today's shape as the baseline.
-        setPref("ghostBase", { d: dateStr(nowMs()), v: currentRadarVals() });
-        saveState();
-        ghostOn = false;
-        refresh();
-        renderSheet();
-        toast("Today's levels are now your starting point ✓");
-      });
-
-      var ghostAll = $("#ghostAllBtn", sheet);
-      if (ghostAll) ghostAll.addEventListener("click", function () {
-        setPref("ghostBase", null);
-        saveState();
-        refresh();
-        renderSheet();
-        toast("Back to your first day");
-      });
+      var skOpts = $("#skillOptsBtn", sheet);
+      if (skOpts) skOpts.addEventListener("click", openSkillOptions);
 
       sheet.querySelectorAll("[data-setmode]").forEach(function (b) {
         b.addEventListener("click", function () {
@@ -7308,52 +7399,7 @@
       });
       var homeOpen = $("#homeOpenBtn", sheet);
       if (homeOpen) homeOpen.addEventListener("click", openHome);
-      sheet.querySelectorAll("[data-routine]").forEach(function (b) {
-        b.addEventListener("click", function () {
-          var split = b.getAttribute("data-routine");
-          // Only rewind a skills rotation when the plan actually changes; a
-          // gym split has nothing to rewind (its day comes from the log), and
-          // a day picked by hand belonged to the plan before.
-          if (split !== state.routine.split) {
-            setPref("split", split);
-            if (split !== "off") setPref("sessionIndex", 0);
-            if (state.routine.override) setPref("override", null);
-          }
-          saveState();
-          refresh();
-          renderSheet();
-          focusIn($("#sheet"), '[data-routine="' + split + '"]');
-        });
-      });
-      $("#copyBtn", sheet).addEventListener("click", function () {
-        var input = $("#shareUrl", sheet);
-        var fallback = function () {
-          input.select();
-          input.setSelectionRange(0, 99999);
-          var ok = false;
-          try { ok = document.execCommand("copy"); } catch (err) { ok = false; }
-          toast(ok ? "Progress link copied ✓" : "Copy failed — select the text and copy it manually");
-        };
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(input.value).then(function () { toast("Progress link copied ✓"); }, fallback);
-        } else {
-          fallback();
-        }
-      });
-      $("#qrBtn", sheet).addEventListener("click", function () {
-        var box = $("#qrbox", sheet);
-        if (box.childNodes.length) { box.innerHTML = ""; this.innerHTML = "&#9636; Show QR code"; }
-        // Only flip to "Hide" if a code actually rendered.
-        else { this.innerHTML = renderQR(box, shareURL()) ? "&#9636; Hide QR code" : "&#9636; Show QR code"; }
-      });
-      $("#importBtn", sheet).addEventListener("click", function () {
-        var incoming = decodeBackup($("#importCode", sheet).value);
-        if (!incoming) { toast("That doesn't look like a progress link"); return; }
-        if (confirm("Import this progress? It will replace the progress saved on this device.")) {
-          applyImport(incoming);
-          renderSheet();
-        }
-      });
+      wireRoutineChips(sheet);
       $("#downloadBtn", sheet).addEventListener("click", downloadBackup);
       var preCopy = $("#preCopyBtn", sheet);
       if (preCopy) preCopy.addEventListener("click", function () {
@@ -7414,6 +7460,7 @@
   });
   $("#logTab").addEventListener("click", openLogPick);
   $("#libraryBtn").addEventListener("click", openLibrary);
+  $("#skillOptsLink").addEventListener("click", openSkillOptions);
   $("#restMain").addEventListener("click", toggleRestMenu);
   $("#restPlus").addEventListener("click", function () { addRest(30); });
   $("#restSkip").addEventListener("click", cancelRest);
