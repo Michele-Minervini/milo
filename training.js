@@ -2499,6 +2499,97 @@ var TRAINING = (function () {
     return typeof id === "string" && exRec(id) ? id : null;
   }
 
+  // Every exercise that is a step of the ladder areaId (any step), in step
+  // order: the twins whose sessions are practice of that ladder.
+  function twinIds(areaId) {
+    if (typeof areaId !== "string" || !own(TWINS, areaId) || !TWINS[areaId]) return [];
+    return Object.keys(TWINS[areaId]).sort(function (a, b) { return Number(a) - Number(b); })
+      .map(function (k) { return skillTwin(areaId, k); }).filter(Boolean);
+  }
+
+  /* ---------- A ladder's standards, and the gym's sets that meet them ----------
+
+     A step's standards are words: "2 sets of 10", "1 set of 5", "hold 30
+     seconds", "hold 1 minute". parseStandard turns one into
+       { kind: "reps", sets, reps } | { kind: "time", seconds } | { kind: "unknown" }
+     and a session meets it with that many sets of at least those reps, or
+     one hold at least that long. They rise in difficulty (the two step-10
+     goals use fewer sets, but reaching them still tops the ladder), so the
+     last one met is the highest: stepStandard gives 1–3, or 0 for none. */
+  function parseStandard(target) {
+    var t = String(target);
+    var tm = t.match(/hold\s+(\d+)\s*(second|minute)/i);
+    if (tm) {
+      var n = parseInt(tm[1], 10);
+      return { kind: "time", seconds: /min/i.test(tm[2]) ? n * 60 : n };
+    }
+    var rm = t.match(/(\d+)\s*sets?\s*of\s*(\d+)/i);
+    if (rm) return { kind: "reps", sets: parseInt(rm[1], 10), reps: parseInt(rm[2], 10) };
+    return { kind: "unknown" };
+  }
+  function meetsStandard(parsed, sets) {
+    if (!parsed || !Array.isArray(sets)) return false;
+    if (parsed.kind === "time") return sets.some(function (v) { return v >= parsed.seconds; });
+    if (parsed.kind === "reps") return sets.filter(function (v) { return v >= parsed.reps; }).length >= parsed.sets;
+    return false;
+  }
+  // step: a step of AREAS (its standards).
+  function stepStandard(step, sets) {
+    var best = 0;
+    if (!step || !Array.isArray(step.standards)) return 0;
+    for (var i = 0; i < step.standards.length; i++) {
+      if (meetsStandard(parseStandard(step.standards[i].target), sets)) best = i + 1;
+    }
+    return best;
+  }
+
+  // The gym's sessions of a skill step's twin: one a day, with the day's
+  // counted sets as reps (warm-ups out: workingSets), oldest first.
+  // Bodyweight work counts wherever it was done; a set with weight added is
+  // at least as hard as one without, a set with help isn't. since: only
+  // entries saved (or last edited) after it, ms — left out: all.
+  //   [{ ts, day, sets: [reps…] }]   ts: the day's latest entry's time
+  function twinDays(log, areaId, step, since) {
+    var exId = skillTwin(areaId, step), ex = exId ? exRec(exId) : null;
+    if (!ex || !Array.isArray(log)) return [];
+    var after = Number(since) > 0 ? Number(since) : 0, byDay = dict(), out = [];
+    log.forEach(function (e) {
+      if (!e || e.kind !== "gym" || e.exId !== exId || !validTime(e.ts) || !Array.isArray(e.sets)) return;
+      if (after && !((num(e.mts) || e.ts) > after)) return;
+      var work = workingSets(e), reps = [];
+      e.sets.forEach(function (r, i) {
+        if (work[i] && !(ex.load === "assist" && kgAt(e, i, ex) > 0)) reps.push(num(r));
+      });
+      if (!reps.length) return;
+      var k = dateStr(e.ts), d = byDay[k];
+      if (!d) { d = byDay[k] = { ts: e.ts, day: k, sets: [], parts: [] }; out.push(d); }
+      d.parts.push({ ts: e.ts, id: e.id, reps: reps });
+    });
+    out.forEach(function (d) {
+      d.parts.sort(function (x, y) { return (x.ts - y.ts) || cmpStr(x.id, y.id); });
+      d.parts.forEach(function (p) { d.sets = d.sets.concat(p.reps); d.ts = Math.max(d.ts, p.ts); });
+      delete d.parts;
+    });
+    return out.sort(function (x, y) { return x.ts - y.ts; });
+  }
+
+  // The highest standard of a ladder step that one day of its twin's
+  // sessions meets (twinDays, since as there): { met: 1–3, ts: that day's
+  // time, sets } — the first day that reached it — or null for none (and
+  // for a step without a twin).
+  function twinStandard(log, areaId, step, since) {
+    var a = null;
+    AREA_LIST.forEach(function (x) { if (x.id === areaId) a = x; });
+    var st = a && a.steps[Math.round(Number(step)) - 1];
+    var best = null;
+    if (!st) return null;
+    twinDays(log, areaId, step, since).forEach(function (d) {
+      var met = stepStandard(st, d.sets);
+      if (met > 0 && (!best || met > best.met)) best = { met: met, ts: d.ts, sets: d.sets };
+    });
+    return best;
+  }
+
   // The skills a day trains: the ladders whose main group, at the step you
   // are on, is one of the day's. In AREAS order. list: the day's
   // exercises, when given — a ladder whose step is the same movement as
@@ -3312,6 +3403,11 @@ var TRAINING = (function () {
     goalWeek: goalWeek,
     GOAL_KINDS: GOAL_KINDS,
     skillTwin: skillTwin,
+    twinIds: twinIds,
+    parseStandard: parseStandard,
+    stepStandard: stepStandard,
+    twinDays: twinDays,
+    twinStandard: twinStandard,
     placeOf: placeOf,
     HOME_TOP_REPS: HOME_TOP_REPS,
     bodyBest: bodyBest,

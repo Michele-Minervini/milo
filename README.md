@@ -93,7 +93,14 @@ Four tabs along the bottom, with **＋ Log** in the middle of them:
   ladder — and a card per ladder with what's next. Tap an area (chart or card)
   for its ten steps; tap a dot to jump straight to your current exercise. Every
   step shows short instructions, Beginner / Intermediate / Progression rep
-  goals, tips for when it's too hard, and a demo-video link.
+  goals, tips for when it's too hard, and a demo-video link. Each card shows
+  your last session at your step. **The ladders read the gym log**: a step
+  that is a gym exercise (Full Pushups = Push-up, Close Pushups = Close
+  push-up, Full Pullups = Pull-up) is logged as that exercise, its sets at the
+  gym or at home are the step's history, and sets that meet a goal tick it
+  off ("🪜 Pullups: Progression standard met, ready for step 6"). Moving up
+  stays your tap. A goal you set back by hand stays back until new sets meet
+  it.
 - **History.** Workouts this week, your week streak (weeks in a row with 2 or
   more workouts) and your total; a month calendar with a dot per muscle group
   trained; your **records** of the last 30 days (tap for the whole list, with

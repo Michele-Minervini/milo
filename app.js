@@ -407,44 +407,10 @@
     } catch (e) { return dd; }
   }
 
-  /* ---------- Standards parsing + auto-detection ---------- */
-
-  // Turn a goal string ("2 sets of 25", "hold 1 minute") into something
-  // comparable against a logged session.
-  function parseStandard(target) {
-    var t = String(target);
-    var tm = t.match(/hold\s+(\d+)\s*(second|minute)/i);
-    if (tm) {
-      var n = parseInt(tm[1], 10);
-      return { kind: "time", seconds: /min/i.test(tm[2]) ? n * 60 : n };
-    }
-    var rm = t.match(/(\d+)\s*sets?\s*of\s*(\d+)/i);
-    if (rm) return { kind: "reps", sets: parseInt(rm[1], 10), reps: parseInt(rm[2], 10) };
-    return { kind: "unknown" };
-  }
-
-  function sessionMeets(parsed, sets) {
-    if (!parsed) return false;
-    if (parsed.kind === "time") {
-      return sets.some(function (v) { return v >= parsed.seconds; });
-    }
-    if (parsed.kind === "reps") {
-      var qualifying = sets.filter(function (v) { return v >= parsed.reps; }).length;
-      return qualifying >= parsed.sets;
-    }
-    return false;
-  }
-
-  // Highest standard (1=Beginner, 2=Intermediate, 3=Progression/Elite) a session
-  // satisfies, or 0 if none. Standards rise in difficulty (the two step-10 Elite
-  // goals use fewer sets, but reaching them still counts as topping the ladder).
-  function detectStandard(step, sets) {
-    var best = 0;
-    for (var i = 0; i < step.standards.length; i++) {
-      if (sessionMeets(parseStandard(step.standards[i].target), sets)) best = i + 1;
-    }
-    return best;
-  }
+  /* ---------- Standards: reading them and meeting them ----------
+     TRAINING.parseStandard reads "2 sets of 25" / "hold 1 minute";
+     TRAINING.stepStandard gives the highest standard (1–3) a session meets. */
+  var parseStandard = TRAINING.parseStandard;
 
   /* ---------- Training log ---------- */
 
@@ -470,6 +436,14 @@
     return state.log.filter(function (e) { return e.areaId === areaId && e.step === step; })
       .sort(function (a, b) { return b.ts - a.ts; });
   }
+  // A step's sessions, newest first: its skill sessions and, for a step that
+  // is an exercise of the catalogue (SKILL_TWINS), that exercise's days at
+  // the gym or at home ({ ts, sets, gym: true }: TRAINING.twinDays).
+  function stepHistory(areaId, step) {
+    var list = sessionsForStep(areaId, step).map(function (e) { return { ts: e.ts, sets: e.sets, gym: false }; });
+    TRAINING.twinDays(state.log, areaId, step).forEach(function (d) { list.push({ ts: d.ts, sets: d.sets, gym: true }); });
+    return list.sort(function (x, y) { return y.ts - x.ts; });
+  }
   // Entries on one calendar day, oldest-first. Keyed by dateStr(ts), like the
   // calendar and the week strip.
   function sessionsForDate(dateKey) {
@@ -482,14 +456,48 @@
     return e.sets.length + " sets: " + e.sets.join(", ") + " " + unit;
   }
   function topSet(e) { return e.sets.reduce(function (m, v) { return v > m ? v : m; }, 0); }
+  // When a ladder was last practised: a skill session of it, or a session
+  // of an exercise that is one of its steps (TRAINING.twinIds) with a set
+  // that counts — pull-ups logged at the gym are pull-up practice.
   function lastSessionTs(areaId) {
-    var last = 0;
-    state.log.forEach(function (e) { if (e.areaId === areaId && e.ts > last) last = e.ts; });
+    var last = 0, twins = TRAINING.twinIds(areaId);
+    state.log.forEach(function (e) {
+      if (e.ts > last && (e.areaId === areaId || (e.kind === "gym" && twins.indexOf(e.exId) !== -1 && TRAINING.trains(e)))) last = e.ts;
+    });
     return last;
   }
+  // The ladder's work done today: a skill session of it, or the exercise
+  // its current step is (with a set that counts).
   function trainedToday(areaId) {
-    var today = dateStr(nowMs());
-    return state.log.some(function (e) { return e.areaId === areaId && dateStr(e.ts) === today; });
+    var today = dateStr(nowMs()), twin = TRAINING.skillTwin(areaId, state.areas[areaId].step);
+    return state.log.some(function (e) {
+      return dateStr(e.ts) === today && (e.areaId === areaId || (!!twin && e.kind === "gym" && e.exId === twin && TRAINING.trains(e)));
+    });
+  }
+
+  // Gym sets that meet a ladder's standard raise it, as a skill session does
+  // (TRAINING.twinStandard): only the current step's, only from entries
+  // saved after the ladder last changed — so a standard set back by hand
+  // stays back until new sets meet it — and never down. The step up stays
+  // yours to take. → what it raised, in words for a toast, or "".
+  function applyTwinStandards() {
+    if (readOnly || loadFailed) return "";
+    var said = [];
+    AREAS.forEach(function (a) {
+      var st = state.areas[a.id];
+      if (!st || st.std >= 3) return;
+      var met = TRAINING.twinStandard(state.log, a.id, st.step, st.mts);
+      if (!met || met.met <= st.std) return;
+      st.std = met.met;
+      touchArea(a.id);
+      checkMaster(a.id);
+      var label = a.steps[st.step - 1].standards[met.met - 1].label;
+      said.push("\ud83e\ude9c " + shortAreaName(a) + ": " + label + " standard met" + (met.met === 3 && st.step < 10 ? ", ready for step " + (st.step + 1) : ""));
+    });
+    if (!said.length) return "";
+    saveState();
+    recordSnapshot();
+    return said.join(" \u00b7 ");
   }
 
   /* ---------- Snapshots (ghost radar) ---------- */
@@ -1070,6 +1078,13 @@
     return "<b>Next:</b> " + esc(prescriptionLine(p)) + " for the " + esc(p.goalLabel.toLowerCase()) + " goal";
   }
 
+  // The last session at the step you are on, skill session or gym:
+  // "Last: 6, 6, 6 · Tue 1 Dec".
+  function lastLine(areaId, step, n) {
+    var last = stepHistory(areaId, n)[0];
+    return last ? '<span class="sk-last">Last: ' + esc(last.sets.join(", ") + (step.timed ? " sec" : "")) + " &middot; " + esc(dayHead(last.ts)) + "</span>" : "";
+  }
+
   function renderSkillNudge() {
     var host = $("#skillNudge");
     if (!host) return;
@@ -1099,6 +1114,7 @@
         '<span class="std">' + STD_DONE[st.std] + "</span>" +
         '<span class="track">' + segs + "</span>" +
         '<span class="sk-next">' + nextLine(prescribe(a.id)) + "</span>" +
+        lastLine(a.id, step, st.step) +
         "</button>";
     }).join("");
     host.innerHTML = html;
@@ -3612,7 +3628,10 @@
     return sheetHead({ title: "Skill session", sub: "Which ladder?" }) +
       '<div class="sheet-body logpick"><div class="librows">' + CARD_ORDER.map(function (id) {
         var ai = areaIndexById(id), a = AREAS[ai], step = state.areas[id].step;
-        return pickRowHTML('data-area="' + ai + '"', areaColorVar(a), a.icon, esc(shortAreaName(a)), "Step " + step + " &middot; " + esc(a.steps[step - 1].name));
+        // A step that is a gym exercise opens that exercise's sheet (openLog).
+        var twin = TRAINING.skillTwin(id, step);
+        return pickRowHTML('data-area="' + ai + '"', areaColorVar(a), a.icon, esc(shortAreaName(a)), "Step " + step + " &middot; " + esc(a.steps[step - 1].name) +
+          (twin ? " &middot; logged as " + esc(TRAINING.exercise(twin).name) : ""));
       }).join("") + "</div></div>";
   }
 
@@ -3884,6 +3903,7 @@
 
   var GYM_DRAFT_KEY = "milo.gymDraft";
   var recToastUntil = 0;      // while a "New record" toast is up
+  var twinNews = "";          // a ladder standard the last gym save met (applyTwinStandards)
   var gymDraft = null;      // the top gym view's draft: { exId, entryId, date, pick, rows: [{ kg, reps, done, savedKg, savedReps }], note, dirty, shown }
   var LOAD_UNIT = { ext: "kg", added: "kg added", assist: "kg assist" };
 
@@ -4655,6 +4675,7 @@
     d.entryId = entry.id;
     MODEL.sortLog(state.log);
     var ok = saveState();
+    if (ok) twinNews = applyTwinStandards();
     saveGymDraft();
     refresh();
     if (!ok) toast(notSavedMsg());
@@ -4682,6 +4703,7 @@
     var changed = gymDraft.rows.some(function (r) { return r.done && (r.kg !== r.savedKg || r.reps !== r.savedReps || !!r.warm !== !!r.savedWarm); });
     if (changed && gymRowsValid(true)) commitGym();
     saveGymDraft();
+    if (twinNews) { toast(twinNews, 4000); twinNews = ""; }
   }
 
   // Ticked rows must stay loggable: reps at least 1, a readable weight.
@@ -4709,6 +4731,7 @@
     var goalWas = live ? goalNow() : null;
     r.done = true;
     d.dirty = true;
+    twinNews = "";
     var ok = commitGym();
     var saved = ok && live && storageOk && !readOnly;
     var now = saved ? dayRecord(d.exId, d.date, home) : null;
@@ -4720,6 +4743,8 @@
       msg = msg ? msg + " \u00b7 \ud83c\udfaf Goal met" : "\ud83c\udfaf Weekly goal met: " + goalText(state.settings.homeGoal, true);
       setFlag(GOAL_MET_KEY, goalMetKey());
     }
+    // …and the set that meets a ladder's standard (applyTwinStandards).
+    if (twinNews) { msg = msg ? msg + " \u00b7 " + twinNews : twinNews; twinNews = ""; }
     return { ok: ok, rec: msg };
   }
 
@@ -5705,6 +5730,12 @@
   function openLog(areaIdx, stepIdx, variant) {
     var a = AREAS[areaIdx];
     var step = a.steps[stepIdx];
+    // A step that is an exercise of the catalogue is logged as that
+    // exercise: one place for its sets, which count for the step's goals
+    // (applyTwinStandards), the records and the kilos. A variation of it
+    // still has the skill form.
+    var twin = !variant ? TRAINING.skillTwin(a.id, stepIdx + 1) : null;
+    if (twin) { openGym(twin, null); return; }
     logDraft = { key: areaIdx + ":" + stepIdx, sets: [], note: "", editId: null, variant: variant || "" };
     // Open with one row per prescribed set, so the form already has the shape
     // of the workout you were just told to do.
@@ -5776,7 +5807,7 @@
     // work the standard asks for — so it must never award one.
     var countsForStandard = !variant || variant.effort !== "easier";
     if (isCurrent && countsForStandard) {
-      var det = detectStandard(step, sets);
+      var det = TRAINING.stepStandard(step, sets);
       if (det > prevStd) {
         state.areas[a.id].std = det;
         touchArea(a.id);
@@ -6091,18 +6122,22 @@
       progressHTML += '<button class="btn wide" id="setCurrentBtn" style="--area:' + color + '">Set this as my current step</button>';
     }
 
-    var stepSessions = sessionsForStep(a.id, n);
+    // An exercise of the gym too: its sessions there are this step's.
+    var twin = TRAINING.skillTwin(a.id, n), twinEx = twin ? TRAINING.exercise(twin) : null;
+    var stepSessions = stepHistory(a.id, n);
     var recent = stepSessions.slice(0, 3);
     var sparkHTML = stepSessions.length >= 2
       ? '<div class="sparkwrap"><span class="sparklabel">' + (step.timed ? "Best hold" : "Top set") + " over time</span>" + sparklineSVG(stepSessions) + "</div>"
       : "";
     var recentHTML = recent.length
       ? '<div class="recent">' + recent.map(function (e) {
-          return '<div class="recent-row"><span class="rdate">' + esc(prettyDate(e.ts)) + "</span><span class=\"rsets\">" + esc(setsSummary(e, step)) + "</span></div>";
+          return '<div class="recent-row"><span class="rdate">' + esc(prettyDate(e.ts)) + "</span><span class=\"rsets\">" + esc(setsSummary(e, step)) +
+            (e.gym ? ' <span class="rgym">' + ico("&#127947;&#65039;") + "logged as " + esc(twinEx.name) + "</span>" : "") + "</span></div>";
         }).join("") + "</div>"
       : '<p class="muted-note">No sessions logged for this exercise yet.</p>';
     var logSection = "<h4>Log training</h4>" +
-      '<button class="btn primary wide" id="logBtn" style="--area:' + color + '">&#65291; Log a session</button>' +
+      '<button class="btn primary wide" id="logBtn" style="--area:' + color + '">&#65291; ' + (twinEx ? "Log " + esc(twinEx.name) : "Log a session") + "</button>" +
+      (twinEx ? '<p class="hint">This step is the exercise ' + esc(twinEx.name) + ": its sets, at the gym or at home, count here and for this step&rsquo;s goals, as well as for its records.</p>" : "") +
       sparkHTML + recentHTML;
 
     return sheetHead({
@@ -7485,6 +7520,9 @@
         applyingSync = true;
         saveState();
         applyingSync = false;
+        // Pull-ups logged on the other device may meet a ladder's standard.
+        var news = applyTwinStandards();
+        if (news) toast(news, 4000);
         jumpRadar();
         changed = true;
         // Drawn here, not only after a successful push: a refused or failed
@@ -7623,6 +7661,8 @@
   showTab(initialTab());
   tryImportFromHash();
   tryPairFromHash();
+  // Gym sets logged since a ladder last changed may meet its standard.
+  var bootNews = applyTwinStandards();
   buildRadar();
   renderCards();
   renderSkillNudge();
@@ -7677,6 +7717,7 @@
   updateGhostControl();
   updateSyncUI();
   booted = true;
+  if (bootNews) toast(bootNews, 4000);
 
   // Pull whatever the other device logged while this one was closed. Also on
   // coming back to the tab, which on a phone is what "opening the app" is.

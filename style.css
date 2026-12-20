@@ -628,6 +628,7 @@ header.app {
 }
 .recent-row .rdate { color: var(--muted); }
 .recent-row .rsets { color: var(--ink-2); font-weight: 600; }
+.recent-row .rgym { display: block; font-size: 0.72rem; font-weight: 500; color: var(--muted); }
 .muted-note { color: var(--muted); font-size: 0.82rem; margin: 10px 0 0; }
 
 /* --- Log pane --- */
@@ -1815,6 +1816,7 @@ button.ws-day:active { background: var(--grid); }
 .cards.skcards .card .stepline .name { font-size: 0.82rem; }
 .sk-next { font-size: 0.76rem; color: var(--ink-2); line-height: 1.4; margin-top: 2px; }
 .sk-next b { color: var(--ink); font-weight: 750; }
+.sk-last { display: block; font-size: 0.72rem; color: var(--muted); line-height: 1.4; margin-top: 1px; }
 
 /* ---------- History ---------- */
 .statline {
