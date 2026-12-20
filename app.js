@@ -5964,39 +5964,55 @@
   }
 
   // What the back button calls the sheet underneath: "‹ Pushups", "‹ Log".
+  // Every sheet, by its view type (uiStack's t): title, the name its
+  // "‹ back" button shows on the sheet opened from it (text or a function of
+  // the view); html, the sheet; wire, what its buttons do; ok, false when
+  // what the view shows has gone (the view is then dropped, like a type
+  // this version doesn't know); short, a sheet that is only as tall as it
+  // needs.
+  function areaOf(v) { return v.a != null ? AREAS[v.a] : null; }
+  var VIEWS = {
+    area: { title: function (v) { var a = areaOf(v); return a ? shortAreaName(a) : "Back"; },
+      html: function (v) { return areaPaneHTML(v.a); }, wire: wireArea },
+    step: { title: function (v) { var a = areaOf(v); return a && a.steps[v.s] ? a.steps[v.s].name : "Back"; },
+      html: function (v) { return stepPaneHTML(v.a, v.s); }, wire: wireStep },
+    log: { title: function () { return logDraft.editId ? "Edit session" : "Log session"; },
+      html: function (v) { return logPaneHTML(v.a, v.s); }, wire: wireLog },
+    day: { title: function (v) { return dayLabel(dateFromKey(v.d)); }, html: function (v) { return dayPaneHTML(v.d); }, wire: wireDay },
+    session: { title: "Session", html: sessionPaneHTML, wire: wireSession },
+    week: { title: "Week plan", html: weekPaneHTML, wire: wireWeek },
+    home: { title: "Training at home", html: homePaneHTML, wire: wireHome },
+    goal: { title: "Weekly goal", html: goalPaneHTML, wire: wireGoal },
+    library: { title: "Skill ladders", html: libraryPaneHTML, wire: wireLibrary },
+    skillopts: { title: "Skills options", html: skillOptionsPaneHTML, wire: wireSkillOpts },
+    quick: { title: "Quick gym log", html: quickPaneHTML, wire: wireQuick },
+    volinfo: { title: "How it's counted", html: volInfoPaneHTML },
+    circuit: { title: "Circuit times", html: function (v) { return circuitPaneHTML(v.x); }, wire: wireCircuit },
+    group: { title: function (v) { return groupName(v.x); }, ok: function (v) { return !!GROUP_INFO[v.x]; },
+      html: function (v) { return groupPaneHTML(v.x); }, wire: wireGroup },
+    logpick: { title: "Log", html: logPickPaneHTML, wire: wireLogPick, short: true },
+    logskill: { title: "Skill session", html: logSkillPaneHTML, wire: wireLogPick, short: true },
+    whatsnew: { title: "What's new", html: whatsNewPaneHTML, wire: wireWhatsNew },
+    hinfo: { title: "Workouts", html: hinfoPaneHTML },
+    records: { title: "Records", html: recordsPaneHTML, wire: wireRecords },
+    report: { title: "Week in review", ok: function (v) { return typeof v.x === "string" && DATE_KEY_RE.test(v.x); },
+      html: function (v) { return reportPaneHTML(v.x); }, wire: function (sheet, v) { wireReport(sheet, v.x); } },
+    weigh: { title: "Weigh-in", ok: function () { return !!weighDraft; }, html: weighPaneHTML, wire: wireWeigh },
+    weight: { title: "Body weight", ok: function () { return state.log.some(isWeighIn); }, html: weightPaneHTML, wire: wireWeight },
+    gympick: { title: "Exercises", html: function (v) { return gymPickPaneHTML(v.g || ""); }, wire: wireGymPick },
+    gym: { title: function (v) { return exName(v.x); }, ok: function (v) { return !!v.g; },
+      html: function (v) { gymDraft = v.g; return gymPaneHTML(); }, wire: wireGym },
+    exercise: { title: function (v) { return exName(v.x); }, ok: function (v) { return !!TRAINING.exercise(v.x); },
+      html: function (v) { return exercisePaneHTML(v.x); }, wire: function (sheet, v) { wireExercise(sheet, v.x); } },
+    exform: { title: function (v) { return v.x ? "Edit exercise" : "New exercise"; }, ok: function () { return !!exFormDraft; },
+      html: exFormPaneHTML, wire: wireExForm },
+    settings: { title: "Settings", html: settingsPaneHTML, wire: wireSettings }
+  };
   function viewTitle(v) {
     if (!v) return "";
-    var a = v.a != null ? AREAS[v.a] : null;
-    switch (v.t) {
-      case "area": return a ? shortAreaName(a) : "Back";
-      case "step": return a && a.steps[v.s] ? a.steps[v.s].name : "Back";
-      case "log": return logDraft.editId ? "Edit session" : "Log session";
-      case "session": return "Session";
-      case "week": return "Week plan";
-      case "home": return "Training at home";
-      case "goal": return "Weekly goal";
-      case "library": return "Skill ladders";
-      case "skillopts": return "Skills options";
-      case "day": return dayLabel(dateFromKey(v.d));
-      case "quick": return "Quick gym log";
-      case "volinfo": return "How it's counted";
-      case "circuit": return "Circuit times";
-      case "group": return groupName(v.x);
-      case "logpick": return "Log";
-      case "logskill": return "Skill session";
-      case "whatsnew": return "What's new";
-      case "hinfo": return "Workouts";
-      case "records": return "Records";
-      case "report": return "Week in review";
-      case "weigh": return "Weigh-in";
-      case "weight": return "Body weight";
-      case "gympick": return "Exercises";
-      case "gym": return exName(v.x);
-      case "exercise": return exName(v.x);
-      case "exform": return v.x ? "Edit exercise" : "New exercise";
-      case "settings": return "Settings";
-      default: return "Back";
-    }
+    var def = Object.prototype.hasOwnProperty.call(VIEWS, v.t) ? VIEWS[v.t] : null;
+    if (!def) return "Back";
+    return typeof def.title === "function" ? def.title(v) : def.title;
   }
 
   // Swipe a sheet down by its head to close it (phones).
@@ -6103,40 +6119,15 @@
     var prevBody = $(".sheet-body", sheet);
     var keepScroll = (viewKey === lastViewKey && prevBody) ? prevBody.scrollTop : 0;
 
-    if (view.t === "area") sheet.innerHTML = areaPaneHTML(view.a);
-    else if (view.t === "step") sheet.innerHTML = stepPaneHTML(view.a, view.s);
-    else if (view.t === "log") sheet.innerHTML = logPaneHTML(view.a, view.s);
-    else if (view.t === "day") sheet.innerHTML = dayPaneHTML(view.d);
-    else if (view.t === "session") sheet.innerHTML = sessionPaneHTML();
-    else if (view.t === "week") sheet.innerHTML = weekPaneHTML();
-    else if (view.t === "home") sheet.innerHTML = homePaneHTML();
-    else if (view.t === "goal") sheet.innerHTML = goalPaneHTML();
-    else if (view.t === "library") sheet.innerHTML = libraryPaneHTML();
-    else if (view.t === "quick") sheet.innerHTML = quickPaneHTML();
-    else if (view.t === "volinfo") sheet.innerHTML = volInfoPaneHTML();
-    else if (view.t === "circuit") sheet.innerHTML = circuitPaneHTML(view.x);
-    else if (view.t === "group" && GROUP_INFO[view.x]) sheet.innerHTML = groupPaneHTML(view.x);
-    else if (view.t === "logpick") sheet.innerHTML = logPickPaneHTML();
-    else if (view.t === "logskill") sheet.innerHTML = logSkillPaneHTML();
-    else if (view.t === "whatsnew") sheet.innerHTML = whatsNewPaneHTML();
-    else if (view.t === "hinfo") sheet.innerHTML = hinfoPaneHTML();
-    else if (view.t === "records") sheet.innerHTML = recordsPaneHTML();
-    else if (view.t === "report" && typeof view.x === "string" && DATE_KEY_RE.test(view.x)) sheet.innerHTML = reportPaneHTML(view.x);
-    else if (view.t === "weigh" && weighDraft) sheet.innerHTML = weighPaneHTML();
-    else if (view.t === "weight" && state.log.some(isWeighIn)) sheet.innerHTML = weightPaneHTML();
-    else if (view.t === "gympick") sheet.innerHTML = gymPickPaneHTML(view.g || "");
-    else if (view.t === "gym" && view.g) { gymDraft = view.g; sheet.innerHTML = gymPaneHTML(); }
-    else if (view.t === "exercise" && TRAINING.exercise(view.x)) sheet.innerHTML = exercisePaneHTML(view.x);
-    else if (view.t === "exform" && exFormDraft) sheet.innerHTML = exFormPaneHTML();
-    else if (view.t === "settings") sheet.innerHTML = settingsPaneHTML();
-    else if (view.t === "skillopts") sheet.innerHTML = skillOptionsPaneHTML();
+    var def = Object.prototype.hasOwnProperty.call(VIEWS, view.t) ? VIEWS[view.t] : null;
+    if (def && (!def.ok || def.ok(view))) sheet.innerHTML = def.html(view);
     else {
       // A view this version doesn't know (or one whose data has gone): drop it.
       uiStack.pop();
       renderSheet();
       return;
     }
-    sheet.className = "show" + (view.t === "logpick" || view.t === "logskill" ? " short" : "");
+    sheet.className = "show" + (def.short ? " short" : "");
     wireSheet(view);
     var body = $(".sheet-body", sheet);
     if (body) body.scrollTop = keepScroll;
@@ -7190,297 +7181,284 @@
       '<button class="close" id="closeBtn" type="button" aria-label="Close">&#10005;</button></div>';
   }
 
+  function wireArea(sheet, view) {
+    sheet.querySelectorAll(".rung").forEach(function (r) {
+      r.addEventListener("click", function () {
+        openStep(view.a, Number(r.getAttribute("data-step")));
+      });
+    });
+  }
+
+  function wireStep(sheet, view) {
+    var a = AREAS[view.a];
+    var logB = $("#logBtn", sheet);
+    if (logB) logB.addEventListener("click", function () { openLog(view.a, view.s); });
+    sheet.querySelectorAll("[data-std]").forEach(function (c) {
+      c.addEventListener("click", function () {
+        state.areas[a.id].std = Number(c.getAttribute("data-std"));
+        touchArea(a.id);
+        checkMaster(a.id);
+        recordSnapshot(); // saves state (incl. any milestone)
+        refresh();
+        renderSheet();
+      });
+    });
+    var setBtn = $("#setCurrentBtn", sheet);
+    if (setBtn) setBtn.addEventListener("click", function () {
+      setAreaProgress(a.id, view.s + 1, 0);
+      refresh();
+      renderSheet();
+      toast(a.name + ": current step set to " + (view.s + 1));
+    });
+    var adv = $("#advanceBtn", sheet);
+    if (adv) adv.addEventListener("click", function () {
+      setAreaProgress(a.id, view.s + 2, 0);
+      refresh();
+      // Show the newly-current step in place of this one
+      uiStack[uiStack.length - 1] = { t: "step", a: view.a, s: view.s + 1 };
+      renderSheet();
+      toast("Moved up! Now on Step " + (view.s + 2) + ".");
+    });
+  }
+
+  function wireLog(sheet, view) {
+    var la = view.a, ls = view.s;
+    wireNoteAdd(sheet, logDraft, readLogInputs);
+    var addBtn = $("#addSet", sheet);
+    if (addBtn) addBtn.addEventListener("click", function () {
+      readLogInputs();
+      logDraft.sets.push("");
+      renderSheet();
+    });
+    sheet.querySelectorAll(".removeSet").forEach(function (b) {
+      b.addEventListener("click", function () {
+        readLogInputs();
+        logDraft.sets.splice(Number(b.getAttribute("data-i")), 1);
+        if (!logDraft.sets.length) logDraft.sets.push("");
+        renderSheet();
+      });
+    });
+    sheet.querySelectorAll(".restpreset").forEach(function (b) {
+      b.addEventListener("click", function () {
+        startRest(Number(b.getAttribute("data-sec")));
+        toast("Rest timer started");
+      });
+    });
+    sheet.querySelectorAll(".vchip").forEach(function (b) {
+      b.addEventListener("click", function () {
+        readLogInputs();   // keep anything already typed
+        logDraft.variant = b.getAttribute("data-variant") || "";
+        renderSheet();
+        focusIn($("#sheet"), ".vchip.sel");
+      });
+    });
+    var saveBtn = $("#saveLog", sheet);
+    if (saveBtn) saveBtn.addEventListener("click", function () { saveLog(la, ls); });
+    var delLog = $("#deleteLog", sheet);
+    if (delLog) delLog.addEventListener("click", function () {
+      if (!confirm("Delete this session?")) return;
+      var id = logDraft.editId;
+      logDraft = { key: "", sets: [], note: "", editId: null, variant: "" };
+      deleteLogEntry(id);
+      refresh();
+      leaveForm();
+      toast(storageOk && !readOnly ? "Session deleted" : notSavedMsg());
+    });
+  }
+
+  function wireSession(sheet, view) {
+    var plan = todaysPlan();
+    var si = sessionAt(plan);
+    var cur = si >= 0 ? plan[si] : null;
+
+    var logB = $("#sessionLog", sheet);
+    if (logB && cur) logB.addEventListener("click", function () {
+      openLog(cur.areaIdx, cur.stepIdx);
+    });
+    var restB = $("#sessionRest", sheet);
+    if (restB) restB.addEventListener("click", function () {
+      startRest(state.settings.restSeconds);
+      toast("Rest timer started");
+    });
+    var skipB = $("#sessionSkip", sheet);
+    if (skipB) skipB.addEventListener("click", function () {
+      // Move past this one by hand; -1 hands control back to "first unlogged".
+      sessionCursor = (si + 1 < plan.length) ? si + 1 : -1;
+      renderSheet();
+    });
+    var advB = $("#sessionAdvance", sheet);
+    if (advB && cur) advB.addEventListener("click", function () {
+      setAreaProgress(cur.areaId, cur.step + 1, 0);
+      refresh();
+      renderSheet();
+      toast("Moved up to step " + (cur.step + 1) + " ✓");
+    });
+    sheet.querySelectorAll(".swap").forEach(function (b) {
+      b.addEventListener("click", function () {
+        if (cur) openLog(cur.areaIdx, cur.stepIdx, b.getAttribute("data-variant"));
+      });
+    });
+    var onB = $("#sessionOn", sheet);
+    if (onB) onB.addEventListener("click", function () {
+      var nx = planFirst();
+      sessionCursor = -1;
+      uiStack.length = 0;
+      if (nx) openGym(nx, null); else renderSheet();
+    });
+    var nextB = $("#sessionNext", sheet);
+    if (nextB) nextB.addEventListener("click", function () {
+      var ok = nextSession();
+      sessionCursor = -1;
+      renderToday();
+      closeAll();
+      toastSaved(ok, "Next session ready");
+    });
+  }
+
+  function wireWeek(sheet, view) {
+    // A gym split: another day for today, or back to the one worked out.
+    sheet.querySelectorAll("[data-planday]").forEach(function (b) {
+      b.addEventListener("click", function () { setPlanDay(Number(b.getAttribute("data-planday"))); closeAll(); });
+    });
+    var auto = $("#planAutoBtn", sheet);
+    if (auto) auto.addEventListener("click", function () { setPlanDay(null); closeAll(); });
+  }
+
+  function wireLibrary(sheet, view) {
+    sheet.querySelectorAll(".librow").forEach(function (b) {
+      b.addEventListener("click", function () { openArea(Number(b.getAttribute("data-area"))); });
+    });
+  }
+
+  // The history pane and the per-day pane share the same session-row markup.
+  function wireDay(sheet, view) {
+    sheet.querySelectorAll(".hopen[data-id]").forEach(function (b) {
+      b.addEventListener("click", function () { openEditSession(b.getAttribute("data-id")); });
+    });
+  }
+
+  function wireLogPick(sheet, view) {
+    sheet.querySelectorAll(".librow[data-area]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var ai = Number(b.getAttribute("data-area"));
+        openLog(ai, state.areas[AREAS[ai].id].step - 1);
+      });
+    });
+    sheet.querySelectorAll(".librow[data-planex]").forEach(function (b) {
+      b.addEventListener("click", function () { openGym(b.getAttribute("data-planex"), null); });
+    });
+    var ps = $("#pickSkill", sheet);
+    if (ps) ps.addEventListener("click", function () { pushView({ t: "logskill" }); });
+    var pg = $("#pickGym", sheet);
+    if (pg) pg.addEventListener("click", openGymPick);
+    var pw = $("#pickWeigh", sheet);
+    if (pw) pw.addEventListener("click", function () { openWeigh(); });
+  }
+
+  function wireGroup(sheet, view) {
+    sheet.querySelectorAll(".librow[data-area]").forEach(function (b) {
+      b.addEventListener("click", function () { openArea(Number(b.getAttribute("data-area"))); });
+    });
+    sheet.querySelectorAll(".librow[data-lift]").forEach(function (b) {
+      b.addEventListener("click", function () { pushView({ t: "exercise", x: b.getAttribute("data-lift") }); });
+    });
+    var gl = $("#groupLogBtn", sheet);
+    if (gl) gl.addEventListener("click", function () { openGymPick(view.x); });
+  }
+
+  function wireWhatsNew(sheet, view) {
+    var wd = $("#whatsNewDone", sheet);
+    if (wd) wd.addEventListener("click", function () {
+      newsSeen = true;
+      setFlag(WHATSNEW_KEY, NEWS);
+      renderToday();
+      closeAll();
+    });
+  }
+
+  function wireSkillOpts(sheet, view) {
+    wireRoutineChips(sheet);
+    wireGhostSection(sheet);
+    wireProgressLink(sheet);
+  }
+
+  function wireSettings(sheet, view) {
+    wireSyncSection(sheet);
+    wireVolTargets(sheet);
+    wireRestSettings(sheet);
+
+    var skOpts = $("#skillOptsBtn", sheet);
+    if (skOpts) skOpts.addEventListener("click", openSkillOptions);
+
+    sheet.querySelectorAll("[data-setmode]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var m = b.getAttribute("data-setmode");
+        if ((m === "home") === homeMode()) return;
+        if (m === "home") { openHome(); return; }
+        var ok = goGym();
+        renderSheet();
+        focusIn($("#sheet"), '[data-setmode="' + m + '"]');
+        if (!ok) toast(notSavedMsg());
+      });
+    });
+    var homeOpen = $("#homeOpenBtn", sheet);
+    if (homeOpen) homeOpen.addEventListener("click", openHome);
+    wireRoutineChips(sheet);
+    $("#downloadBtn", sheet).addEventListener("click", downloadBackup);
+    var preCopy = $("#preCopyBtn", sheet);
+    if (preCopy) preCopy.addEventListener("click", function () {
+      saveTextFile(sideCopy(PRE_UPDATE_KEY) || "", "milo-before-update-" + dateStr(nowMs()) + ".json", "Copy saved ✓");
+    });
+    var recoverCopy = $("#recoverCopyBtn", sheet);
+    if (recoverCopy) recoverCopy.addEventListener("click", function () {
+      saveTextFile(sideCopy(RECOVER_KEY) || "", "milo-unreadable-" + dateStr(nowMs()) + ".json", "Copy saved ✓");
+    });
+    $("#restoreBtn", sheet).addEventListener("click", function () { $("#restoreFile", sheet).click(); });
+    $("#restoreFile", sheet).addEventListener("change", function () {
+      var f = this.files && this.files[0];
+      var input = this;
+      if (!f) return;
+      var reader = new FileReader();
+      reader.onload = function () {
+        var parsed = null;
+        try { parsed = JSON.parse(String(reader.result)); } catch (e) { parsed = null; }
+        input.value = "";
+        if (readOnly) { toast(notSavedMsg()); return; }
+        if (MODEL.isNewer(parsed)) { toast("That backup is from a newer version of the app — update this device first"); return; }
+        var incoming = parsed ? sanitizeState(parsed) : null;
+        if (!incoming) { toast("That file isn't a valid backup"); return; }
+        // Merging is the safe default: nothing on this device is lost.
+        if (confirm("Merge this backup into this device?\n\nSessions from both are kept; where both have the same thing, the newer change wins.\n\nOK = merge · Cancel = other options")) {
+          applyFullState(sanitizeState(MODEL.merge(state, incoming)), "Backup merged ✓");
+          renderSheet();
+        } else if (confirm("Replace EVERYTHING on this device with the backup instead? Anything that isn't in the backup is removed from this device." + syncCaveat())) {
+          applyFullState(incoming, "Backup restored ✓", true);
+          renderSheet();
+        }
+      };
+      reader.onerror = function () { toast("Couldn't read that file"); input.value = ""; };
+      reader.readAsText(f);
+    });
+    $("#resetBtn", sheet).addEventListener("click", function () {
+      if (readOnly) { toast(notSavedMsg()); return; }
+      if (confirm("Reset ALL progress AND history on this device? This cannot be undone." + syncCaveat())) {
+        state = defaultState();
+        var ok = saveReplacing();
+        refresh();
+        renderSheet();
+        toast(ok ? "Everything reset" : notSavedMsg());
+      }
+    });
+  }
+
   function wireSheet(view) {
     var sheet = $("#sheet");
     var closeBtn = $("#closeBtn", sheet);
     if (closeBtn) closeBtn.addEventListener("click", closeAll);
     var backBtn = $("#backBtn", sheet);
     if (backBtn) backBtn.addEventListener("click", goBack);
-
-    if (view.t === "area") {
-      sheet.querySelectorAll(".rung").forEach(function (r) {
-        r.addEventListener("click", function () {
-          openStep(view.a, Number(r.getAttribute("data-step")));
-        });
-      });
-    }
-
-    if (view.t === "step") {
-      var a = AREAS[view.a];
-      var logB = $("#logBtn", sheet);
-      if (logB) logB.addEventListener("click", function () { openLog(view.a, view.s); });
-      sheet.querySelectorAll("[data-std]").forEach(function (c) {
-        c.addEventListener("click", function () {
-          state.areas[a.id].std = Number(c.getAttribute("data-std"));
-          touchArea(a.id);
-          checkMaster(a.id);
-          recordSnapshot(); // saves state (incl. any milestone)
-          refresh();
-          renderSheet();
-        });
-      });
-      var setBtn = $("#setCurrentBtn", sheet);
-      if (setBtn) setBtn.addEventListener("click", function () {
-        setAreaProgress(a.id, view.s + 1, 0);
-        refresh();
-        renderSheet();
-        toast(a.name + ": current step set to " + (view.s + 1));
-      });
-      var adv = $("#advanceBtn", sheet);
-      if (adv) adv.addEventListener("click", function () {
-        setAreaProgress(a.id, view.s + 2, 0);
-        refresh();
-        // Show the newly-current step in place of this one
-        uiStack[uiStack.length - 1] = { t: "step", a: view.a, s: view.s + 1 };
-        renderSheet();
-        toast("Moved up! Now on Step " + (view.s + 2) + ".");
-      });
-    }
-
-    if (view.t === "log") {
-      var la = view.a, ls = view.s;
-      wireNoteAdd(sheet, logDraft, readLogInputs);
-      var addBtn = $("#addSet", sheet);
-      if (addBtn) addBtn.addEventListener("click", function () {
-        readLogInputs();
-        logDraft.sets.push("");
-        renderSheet();
-      });
-      sheet.querySelectorAll(".removeSet").forEach(function (b) {
-        b.addEventListener("click", function () {
-          readLogInputs();
-          logDraft.sets.splice(Number(b.getAttribute("data-i")), 1);
-          if (!logDraft.sets.length) logDraft.sets.push("");
-          renderSheet();
-        });
-      });
-      sheet.querySelectorAll(".restpreset").forEach(function (b) {
-        b.addEventListener("click", function () {
-          startRest(Number(b.getAttribute("data-sec")));
-          toast("Rest timer started");
-        });
-      });
-      sheet.querySelectorAll(".vchip").forEach(function (b) {
-        b.addEventListener("click", function () {
-          readLogInputs();   // keep anything already typed
-          logDraft.variant = b.getAttribute("data-variant") || "";
-          renderSheet();
-          focusIn($("#sheet"), ".vchip.sel");
-        });
-      });
-      var saveBtn = $("#saveLog", sheet);
-      if (saveBtn) saveBtn.addEventListener("click", function () { saveLog(la, ls); });
-      var delLog = $("#deleteLog", sheet);
-      if (delLog) delLog.addEventListener("click", function () {
-        if (!confirm("Delete this session?")) return;
-        var id = logDraft.editId;
-        logDraft = { key: "", sets: [], note: "", editId: null, variant: "" };
-        deleteLogEntry(id);
-        refresh();
-        leaveForm();
-        toast(storageOk && !readOnly ? "Session deleted" : notSavedMsg());
-      });
-    }
-
-    if (view.t === "session") {
-      var plan = todaysPlan();
-      var si = sessionAt(plan);
-      var cur = si >= 0 ? plan[si] : null;
-
-      var logB = $("#sessionLog", sheet);
-      if (logB && cur) logB.addEventListener("click", function () {
-        openLog(cur.areaIdx, cur.stepIdx);
-      });
-      var restB = $("#sessionRest", sheet);
-      if (restB) restB.addEventListener("click", function () {
-        startRest(state.settings.restSeconds);
-        toast("Rest timer started");
-      });
-      var skipB = $("#sessionSkip", sheet);
-      if (skipB) skipB.addEventListener("click", function () {
-        // Move past this one by hand; -1 hands control back to "first unlogged".
-        sessionCursor = (si + 1 < plan.length) ? si + 1 : -1;
-        renderSheet();
-      });
-      var advB = $("#sessionAdvance", sheet);
-      if (advB && cur) advB.addEventListener("click", function () {
-        setAreaProgress(cur.areaId, cur.step + 1, 0);
-        refresh();
-        renderSheet();
-        toast("Moved up to step " + (cur.step + 1) + " ✓");
-      });
-      sheet.querySelectorAll(".swap").forEach(function (b) {
-        b.addEventListener("click", function () {
-          if (cur) openLog(cur.areaIdx, cur.stepIdx, b.getAttribute("data-variant"));
-        });
-      });
-      var onB = $("#sessionOn", sheet);
-      if (onB) onB.addEventListener("click", function () {
-        var nx = planFirst();
-        sessionCursor = -1;
-        uiStack.length = 0;
-        if (nx) openGym(nx, null); else renderSheet();
-      });
-      var nextB = $("#sessionNext", sheet);
-      if (nextB) nextB.addEventListener("click", function () {
-        var ok = nextSession();
-        sessionCursor = -1;
-        renderToday();
-        closeAll();
-        toastSaved(ok, "Next session ready");
-      });
-    }
-
-    if (view.t === "quick") wireQuick(sheet);
-    if (view.t === "home") wireHome(sheet);
-    if (view.t === "goal") wireGoal(sheet);
-
-    if (view.t === "week") {
-      // A gym split: another day for today, or back to the one worked out.
-      sheet.querySelectorAll("[data-planday]").forEach(function (b) {
-        b.addEventListener("click", function () { setPlanDay(Number(b.getAttribute("data-planday"))); closeAll(); });
-      });
-      var auto = $("#planAutoBtn", sheet);
-      if (auto) auto.addEventListener("click", function () { setPlanDay(null); closeAll(); });
-    }
-
-    if (view.t === "library") {
-      sheet.querySelectorAll(".librow").forEach(function (b) {
-        b.addEventListener("click", function () { openArea(Number(b.getAttribute("data-area"))); });
-      });
-    }
-
-    // The history pane and the per-day pane share the same session-row markup.
-    if (view.t === "day") {
-      sheet.querySelectorAll(".hopen[data-id]").forEach(function (b) {
-        b.addEventListener("click", function () { openEditSession(b.getAttribute("data-id")); });
-      });
-    }
-
-    if (view.t === "logpick" || view.t === "logskill") {
-      sheet.querySelectorAll(".librow[data-area]").forEach(function (b) {
-        b.addEventListener("click", function () {
-          var ai = Number(b.getAttribute("data-area"));
-          openLog(ai, state.areas[AREAS[ai].id].step - 1);
-        });
-      });
-      sheet.querySelectorAll(".librow[data-planex]").forEach(function (b) {
-        b.addEventListener("click", function () { openGym(b.getAttribute("data-planex"), null); });
-      });
-      var ps = $("#pickSkill", sheet);
-      if (ps) ps.addEventListener("click", function () { pushView({ t: "logskill" }); });
-      var pg = $("#pickGym", sheet);
-      if (pg) pg.addEventListener("click", openGymPick);
-      var pw = $("#pickWeigh", sheet);
-      if (pw) pw.addEventListener("click", function () { openWeigh(); });
-    }
-
-    if (view.t === "group") {
-      sheet.querySelectorAll(".librow[data-area]").forEach(function (b) {
-        b.addEventListener("click", function () { openArea(Number(b.getAttribute("data-area"))); });
-      });
-      sheet.querySelectorAll(".librow[data-lift]").forEach(function (b) {
-        b.addEventListener("click", function () { pushView({ t: "exercise", x: b.getAttribute("data-lift") }); });
-      });
-      var gl = $("#groupLogBtn", sheet);
-      if (gl) gl.addEventListener("click", function () { openGymPick(view.x); });
-    }
-
-    if (view.t === "gympick") wireGymPick(sheet);
-    if (view.t === "gym") wireGym(sheet);
-    if (view.t === "circuit") wireCircuit(sheet);
-    if (view.t === "report") wireReport(sheet, view.x);
-    if (view.t === "exercise") wireExercise(sheet, view.x);
-    if (view.t === "exform") wireExForm(sheet);
-
-    if (view.t === "records") wireRecords(sheet);
-    if (view.t === "weigh") wireWeigh(sheet);
-    if (view.t === "weight") wireWeight(sheet);
-
-    if (view.t === "whatsnew") {
-      var wd = $("#whatsNewDone", sheet);
-      if (wd) wd.addEventListener("click", function () {
-        newsSeen = true;
-        setFlag(WHATSNEW_KEY, NEWS);
-        renderToday();
-        closeAll();
-      });
-    }
-
-    if (view.t === "skillopts") {
-      wireRoutineChips(sheet);
-      wireGhostSection(sheet);
-      wireProgressLink(sheet);
-    }
-
-    if (view.t === "settings") {
-      wireSyncSection(sheet);
-      wireVolTargets(sheet);
-      wireRestSettings(sheet);
-
-      var skOpts = $("#skillOptsBtn", sheet);
-      if (skOpts) skOpts.addEventListener("click", openSkillOptions);
-
-      sheet.querySelectorAll("[data-setmode]").forEach(function (b) {
-        b.addEventListener("click", function () {
-          var m = b.getAttribute("data-setmode");
-          if ((m === "home") === homeMode()) return;
-          if (m === "home") { openHome(); return; }
-          var ok = goGym();
-          renderSheet();
-          focusIn($("#sheet"), '[data-setmode="' + m + '"]');
-          if (!ok) toast(notSavedMsg());
-        });
-      });
-      var homeOpen = $("#homeOpenBtn", sheet);
-      if (homeOpen) homeOpen.addEventListener("click", openHome);
-      wireRoutineChips(sheet);
-      $("#downloadBtn", sheet).addEventListener("click", downloadBackup);
-      var preCopy = $("#preCopyBtn", sheet);
-      if (preCopy) preCopy.addEventListener("click", function () {
-        saveTextFile(sideCopy(PRE_UPDATE_KEY) || "", "milo-before-update-" + dateStr(nowMs()) + ".json", "Copy saved ✓");
-      });
-      var recoverCopy = $("#recoverCopyBtn", sheet);
-      if (recoverCopy) recoverCopy.addEventListener("click", function () {
-        saveTextFile(sideCopy(RECOVER_KEY) || "", "milo-unreadable-" + dateStr(nowMs()) + ".json", "Copy saved ✓");
-      });
-      $("#restoreBtn", sheet).addEventListener("click", function () { $("#restoreFile", sheet).click(); });
-      $("#restoreFile", sheet).addEventListener("change", function () {
-        var f = this.files && this.files[0];
-        var input = this;
-        if (!f) return;
-        var reader = new FileReader();
-        reader.onload = function () {
-          var parsed = null;
-          try { parsed = JSON.parse(String(reader.result)); } catch (e) { parsed = null; }
-          input.value = "";
-          if (readOnly) { toast(notSavedMsg()); return; }
-          if (MODEL.isNewer(parsed)) { toast("That backup is from a newer version of the app — update this device first"); return; }
-          var incoming = parsed ? sanitizeState(parsed) : null;
-          if (!incoming) { toast("That file isn't a valid backup"); return; }
-          // Merging is the safe default: nothing on this device is lost.
-          if (confirm("Merge this backup into this device?\n\nSessions from both are kept; where both have the same thing, the newer change wins.\n\nOK = merge · Cancel = other options")) {
-            applyFullState(sanitizeState(MODEL.merge(state, incoming)), "Backup merged ✓");
-            renderSheet();
-          } else if (confirm("Replace EVERYTHING on this device with the backup instead? Anything that isn't in the backup is removed from this device." + syncCaveat())) {
-            applyFullState(incoming, "Backup restored ✓", true);
-            renderSheet();
-          }
-        };
-        reader.onerror = function () { toast("Couldn't read that file"); input.value = ""; };
-        reader.readAsText(f);
-      });
-      $("#resetBtn", sheet).addEventListener("click", function () {
-        if (readOnly) { toast(notSavedMsg()); return; }
-        if (confirm("Reset ALL progress AND history on this device? This cannot be undone." + syncCaveat())) {
-          state = defaultState();
-          var ok = saveReplacing();
-          refresh();
-          renderSheet();
-          toast(ok ? "Everything reset" : notSavedMsg());
-        }
-      });
-    }
+    var def = Object.prototype.hasOwnProperty.call(VIEWS, view.t) ? VIEWS[view.t] : null;
+    if (def && def.wire) def.wire(sheet, view);
   }
 
   $("#scrim").addEventListener("click", function () {
