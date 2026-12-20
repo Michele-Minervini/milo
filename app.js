@@ -1314,7 +1314,7 @@
                       once. A device with nothing on it at its first launch
                       is given NEWS straight away and never sees it.
        milo.come      "done" once "Coming from another device?" is answered. */
-  var WHATSNEW_KEY = "milo.whatsnew", COME_KEY = "milo.come", NEWS = "v36";
+  var WHATSNEW_KEY = "milo.whatsnew", COME_KEY = "milo.come", NEWS = "v37";
   // Dismissed in this page view: holds even where the flag can't be stored.
   var newsSeen = false;
   function flag(key) { try { return localStorage.getItem(key); } catch (e) { return null; } }
@@ -1795,7 +1795,7 @@
   function whatsNewLineHTML() {
     return '<div class="today-card wnline">' +
       '<button class="wn-open" id="whatsNewBtn" type="button">' + ico("&#10024;") +
-      '<span class="wn-text"><b>Home bests and a weekly goal.</b> See what&#8217;s new</span><span class="chev" aria-hidden="true">&#8250;</span></button>' +
+      '<span class="wn-text"><b>Gym pull-ups count for your ladders.</b> See what&#8217;s new</span><span class="chev" aria-hidden="true">&#8250;</span></button>' +
       '<button class="nc-x" id="whatsNewX" type="button" aria-label="Hide what&#8217;s new">&#10005;</button></div>';
   }
 
@@ -3720,6 +3720,20 @@
   function whatsNewPaneHTML() {
     return sheetHead({ title: ico("&#10024;") + "What&#8217;s new in Milo", sub: "Once, after this update" }) +
       '<div class="sheet-body volinfo whatsnew">' +
+      "<h4>Pull-ups and push-ups from the gym count for your ladders</h4><p>Pullups step 5 (Full Pullups) is the gym&#8217;s <b>Pull-up</b>, and Pushups steps 5 and 6 are the <b>Push-up</b> " +
+      "and the <b>Close push-up</b>. What you log there now counts toward that step&#8217;s standards, and each skill card shows your last session " +
+      "(&#8220;Last: 6, 6, 6 &middot; Tue 1 Dec&#8221;). Logging that step from Skills opens the gym exercise.</p>" +
+      "<h4>Today asks about your weight</h4><p>Two weeks after your last weigh-in, Today asks whether it is the same (<b>Still 72 kg?</b>, with your last weight): " +
+      "<b>Yes</b> logs it again for today, <b>Change</b> opens the weigh-in, &#10005; hides the question for a week.</p>" +
+      "<h4>Machines are at the gym, even in Home mode</h4><p>In Home mode a machine, cable or barbell exercise is logged at the gym, and its sheet offers <b>Switch to Gym</b>.</p>" +
+      "<h4>Tidier</h4><p><b>&#65291; Log</b> offers a gym exercise or a skill session, and a muscle group&#8217;s sheet opens that group&#8217;s exercises. " +
+      "A note is one tap away (<b>&#65291; Note</b>) instead of an empty box on every form. The skills-only options (the skills routine, the &#8220;where I started&#8221; line " +
+      "and the progress link) are under <b>Skills options</b> on the Skills tab, next to <b>Skill ladders</b>, the old Exercise library. " +
+      "History filters by All, Gym, Home and Skills. Dates read the same everywhere (&#8220;Tue 1 Dec&#8221;), whatever your phone&#8217;s language.</p>" +
+      "<h4>One rule for records and training days</h4><p>A record is the same at the gym and at home: a heavier weight in a set that counts, or more reps at your heaviest weight. " +
+      "A training day is a day with at least one hard set (warm-ups alone don&#8217;t make one), in History, the week strip and the week in review alike.</p>" +
+      "<h4>Small fixes</h4><p>Moving a saved gym session to another day offers <b>Undo</b>. The weekly goal&#8217;s &#8722; and &#43; go down to 1. " +
+      "&#8220;1 rep&#8221;, not &#8220;1 reps&#8221;. A message says so when something couldn&#8217;t be saved.</p>" +
       "<h4>Home bests and a weekly goal</h4><p>At home, a set with weights that is heavier than any before there, or has more reps at the heaviest weight, is a <b>home best</b> (&#127941;). " +
       "You see it while you log, in History, in the exercise and in the records list (<b>Home bests</b>); your gym records stay the gym&#8217;s. " +
       "On Today&#8217;s Kilos moved card, <b>Set a weekly goal</b>: training days, reps of one exercise (100 pull-ups, say) or kilos moved at home, counted as you log. " +
