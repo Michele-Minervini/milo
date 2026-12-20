@@ -154,8 +154,10 @@ Four tabs along the bottom, with **＋ Log** in the middle of them:
   over about a month, a 7-day average when you weigh in three or more days a
   week, your waist, a chart of up to 12 weeks, and your 12 latest weigh-ins
   to edit (older ones are in History, under All). A
-  week after the last one, Today offers the next (for two weeks, then it stops
-  asking). Changes are plain signed numbers, never green or red: neither
+  week after the last one, Today offers the next; from two weeks it asks
+  **"Still 72 kg?"**: one tap logs the same weight today (kilos moved, pull-up
+  strength and the week in review go by it), Change opens the weigh-in, and ✕
+  asks again a week later. Changes are plain signed numbers, never green or red: neither
   direction is good or bad by itself. One weigh-in per day on a device:
   saving again for a day changes that day's (two devices that each save one
   before syncing keep both, and the later one is the day's value).

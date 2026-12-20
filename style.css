@@ -1599,6 +1599,12 @@ button.gnudge .chev { color: var(--muted); font-size: 1rem; }
 .wn-open b { color: var(--ink); }
 .wn-open .wn-text { flex: 1; min-width: 0; }
 .wn-open .chev { color: var(--muted); font-size: 1rem; }
+.wcheck { align-items: flex-start; padding: 10px 4px 10px 12px; font-size: 0.88rem; color: var(--ink-2); }
+.wcheck > .ico { margin-top: 1px; }
+.wc-body { flex: 1; min-width: 0; }
+.wc-body b { color: var(--ink); }
+.wc-body .wn-text { margin: 0 0 8px; line-height: 1.4; }
+.wc-btns { display: flex; gap: 8px; flex-wrap: wrap; }
 .nc-x { width: 40px; height: 40px; flex: none; color: var(--muted); font-size: 1rem; border-radius: 10px; }
 .nc-list { margin: 6px 0 4px; padding-left: 18px; display: grid; gap: 5px; font-size: 0.88rem; color: var(--ink-2); line-height: 1.45; }
 .nc-list b { color: var(--ink); }

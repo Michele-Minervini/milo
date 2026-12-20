@@ -1792,16 +1792,42 @@
   }
 
   // Once a week has gone by since the last weigh-in, one line on Today offers
-  // the next. It asks for two weeks, then goes quiet (Body still says how
-  // long it has been), and never before the first weigh-in: nothing here can
-  // be switched off, so it must stop by itself.
-  var WEIGH_DUE = 7, WEIGH_QUIET = 21;
+  // the next. From two weeks on it asks whether the weight is still the same
+  // — kilos moved, pull-up and dip strength and the week in review go by it:
+  // one tap logs the same weight today (weighSame), Change opens the
+  // weigh-in, and ✕ waits a week (on this device: milo.weighAsk holds the
+  // day it was hidden). Never before the first weigh-in.
+  var WEIGH_DUE = 7, WEIGH_ASK = 14, WEIGH_ASK_KEY = "milo.weighAsk";
   function weighLineHTML(now) {
     var bw = TRAINING.bodyWeight(state.log, now);
-    if (!bw.last || bw.daysSince < WEIGH_DUE || bw.daysSince >= WEIGH_QUIET) return "";
-    return '<div class="today-card wnline"><button class="wn-open" id="weighLine" type="button">' + ico(SCALES) +
-      '<span class="wn-text"><b>Weekly weigh-in</b> &middot; last one ' + bw.daysSince + " days ago</span>" +
-      '<span class="chev" aria-hidden="true">&#8250;</span></button></div>';
+    if (!bw.last || bw.daysSince < WEIGH_DUE) return "";
+    if (bw.daysSince < WEIGH_ASK) {
+      return '<div class="today-card wnline"><button class="wn-open" id="weighLine" type="button">' + ico(SCALES) +
+        '<span class="wn-text"><b>Weekly weigh-in</b> &middot; last one ' + bw.daysSince + " days ago</span>" +
+        '<span class="chev" aria-hidden="true">&#8250;</span></button></div>';
+    }
+    var hid = flag(WEIGH_ASK_KEY);
+    if (hid && DATE_KEY_RE.test(hid) && dayDelta(dateFromKey(hid), now) < WEIGH_DUE) return "";
+    var kg = esc(fmtKg(bw.last.kg));
+    return '<div class="today-card wnline wcheck">' + ico(SCALES) +
+      '<div class="wc-body"><p class="wn-text"><b>Still ' + kg + " kg?</b> Your last weigh-in was " + bw.daysSince + " days ago (" + esc(dayYear(bw.last.ts)) +
+      "). Kilos moved and pull-up strength go by it.</p>" +
+      '<div class="wc-btns"><button class="btn primary" id="weighSameBtn" type="button">Yes, ' + kg + ' kg today</button>' +
+      '<button class="btn" id="weighChangeBtn" type="button">Change</button></div></div>' +
+      '<button class="nc-x" id="weighAskX" type="button" aria-label="Not now: ask again in a week">&#10005;</button></div>';
+  }
+  // "Still 72 kg?" — yes: the same weight, logged today.
+  function weighSame() {
+    var bw = TRAINING.bodyWeight(state.log, nowMs()), today = quickDays().today;
+    if (!bw.last) return;
+    var r = MODEL.weighInWrite(state.log, { editId: null, dateKey: today, kg: fmtKg(bw.last.kg), waist: "", note: "" }, quickTs(today));
+    if (r.error || !r.changed) { openWeigh(); return; }
+    if (r.replaces) state.log[state.log.indexOf(r.replaces)] = r.entry;
+    else state.log.push(r.entry);
+    MODEL.sortLog(state.log);
+    var ok = saveState();
+    refresh();
+    toast(ok ? "Weigh-in saved \u2713 " + fmtKg(r.entry.kg) + " kg, same as last time" : notSavedMsg());
   }
 
   function comeCardHTML() {
@@ -1894,6 +1920,9 @@
     on("#whatsNewBtn", function () { pushView({ t: "whatsnew" }); });
     on("#whatsNewX", function () { newsSeen = true; setFlag(WHATSNEW_KEY, NEWS); renderToday(); restoreFocus(null, ""); });
     on("#weighLine", function () { openWeigh(); });
+    on("#weighSameBtn", weighSame);
+    on("#weighChangeBtn", function () { openWeigh(); });
+    on("#weighAskX", function () { setFlag(WEIGH_ASK_KEY, quickDays().today); renderToday(); restoreFocus(null, ""); });
     on("#homeWeighBtn", function () { openWeigh(); });
     on("#homeInfoBtn", openHome);
     on("#homeGoalBtn", openGoal);
