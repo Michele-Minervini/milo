@@ -828,7 +828,7 @@ var TRAINING = (function () {
         key: dateStr(t), ts: t, dow: i,
         groups: dotted(that),
         direct: directDots(that),
-        trained: that.some(isTraining),
+        trained: that.some(trains),
         today: t === today,
         future: t > today
       });
@@ -838,9 +838,18 @@ var TRAINING = (function () {
 
   /* ---------- Workouts and the week streak ---------- */
 
-  // A workout is a calendar day with at least one training entry
-  // (MODEL.isTraining: a skill session, a gym exercise or a quick log —
-  // a weigh-in isn't training). Two sessions on one day: one workout.
+  // A workout is a calendar day with at least one training entry that has
+  // a set that counts (trains()). Two sessions on one day: one workout.
+
+  // An entry that makes its day a training day: a skill session with a set
+  // above 0, a gym exercise with a set that counts (warm-ups out) or a quick
+  // log with a group's sets. A weigh-in isn't training, and nor is an entry
+  // of warm-ups only. One rule for workouts, the streak, the week strip,
+  // the calendar, the weekly goal and the week in review.
+  function trains(e) {
+    if (!isTraining(e)) return false;
+    return e.kind === "quick" ? quickLines(e).length > 0 : hardSets(e) > 0;
+  }
 
   // { "YYYY-MM-DD": that day's midnight } for the workout days before
   // `until` (ms; left out: every day).
@@ -849,7 +858,7 @@ var TRAINING = (function () {
     if (!Array.isArray(log)) return days;
     log.forEach(function (e) {
       var t = timeOf(e);
-      if (!(t < end) || !isTraining(e)) return;
+      if (!(t < end) || !trains(e)) return;
       var k = dateStr(t);
       if (!(k in days)) days[k] = dayStart(t);
     });
@@ -2919,7 +2928,7 @@ var TRAINING = (function () {
     var from = addWeeks(start, -(REVIEW_WEEKS - 1)), firstAt = dict();
     list.forEach(function (e) {
       var ts = timeOf(e);
-      if (!(ts >= from && ts < until) || !isTraining(e) || chosenTime(ts)) return;
+      if (!(ts >= from && ts < until) || !trains(e) || chosenTime(ts)) return;
       var key = dateStr(ts);
       if (!firstAt[key] || ts < firstAt[key]) firstAt[key] = ts;
     });
@@ -3298,6 +3307,7 @@ var TRAINING = (function () {
     entryMoved: entryMoved,
     moved: moved,
     movedWeeks: movedWeeks,
+    trains: trains,
     homeApart: homeApart,
     goalWeek: goalWeek,
     GOAL_KINDS: GOAL_KINDS,

@@ -267,4 +267,18 @@ section("the week in review: a week at home");
   eq("the same log in any order: the same home part", J(T.weekReport(shuffled(log), NOW, [10, 20], NOW, null, { k: "days", n: 3 }).home), J(r.home));
 }
 
+section("one rule for a training day: a set that counts (milo-v37)");
+{
+  const SK = (ts, sets) => ({ id: "s" + (++n), ts, date: M.dateStr(ts), areaId: "pushup", step: 5, sets, note: "", mts: ts, variant: "" });
+  const Q = (ts, groups) => ({ id: "q" + (++n), ts, kind: "quick", groups, note: "", mts: ts });
+  const warm = GH(D(15), "curl_db", [12, 12], 10, { warm: [1, 1] });
+  const log = [W(D(1), 72), GH(D(14), "curl_db", [20, 20], 10), warm, SK(D(16), [0, 0]), Q(D(17), { chest: 0 }), SK(D(18), [8]), Q(D(19), { legs: 3 })];
+  eq("which entries train: counted sets yes; warm-ups only, failed sets only, an empty quick log and a weigh-in no",
+    log.map(e => T.trains(e)), [false, true, false, false, false, true, true]);
+  eq("workouts this week: the 14th, 18th and 19th", T.workoutsInWeek(log, NOW), 3);
+  eq("the week strip marks the same days", T.weekStrip(log, NOW).filter(d => d.trained).map(d => d.key), ["2026-12-14", "2026-12-18", "2026-12-19"]);
+  eq("…and so does the weekly goal", T.goalWeek({ k: "days", n: 4 }, log, NOW, NOW).done, 3);
+  eq("the review's home part agrees: one day at home (the warm-ups don't make one)", T.weekReport(log, NOW, [10, 20], NOW).home.days, 1);
+}
+
 h.done(__filename);

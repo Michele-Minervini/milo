@@ -1905,7 +1905,7 @@
   function reportLineHTML(now) {
     var key = lastWeekKey(now), from = dateFromKey(key), to = TRAINING.addWeeks(from, 1);
     if (flag(REPORT_SEEN_KEY) === key) return "";
-    if (!state.log.some(function (e) { return MODEL.isTraining(e) && e.ts >= from && e.ts < to; })) return "";
+    if (!state.log.some(function (e) { return TRAINING.trains(e) && e.ts >= from && e.ts < to; })) return "";
     return '<div class="today-card wnline"><button class="wn-open" id="reportLine" type="button">' + ico("&#128202;") +
       '<span class="wn-text"><b>Your week in review</b> &middot; ' + esc(TRAINING.weekLabel(from)) + '</span><span class="chev" aria-hidden="true">&#8250;</span></button>' +
       '<button class="nc-x" id="reportLineX" type="button" aria-label="Put away the week in review">&#10005;</button></div>';
@@ -3363,7 +3363,7 @@
     var to = grid.length ? addDays(new Date(grid[grid.length - 1][6].ts), 1).getTime() : 0;
     var shownLog = state.log.filter(function (e) { return e.ts >= from && e.ts < to; });
     var trainedOn = {};
-    shownLog.forEach(function (e) { if (isTraining(e)) trainedOn[dateStr(e.ts)] = true; });
+    shownLog.forEach(function (e) { if (TRAINING.trains(e)) trainedOn[dateStr(e.ts)] = true; });
     var body = grid.map(function (row) {
       return "<tr>" + row.map(function (c) {
         if (!c.inMonth) return "<td></td>";
