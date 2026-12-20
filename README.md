@@ -265,7 +265,10 @@ Four tabs along the bottom, with **＋ Log** in the middle of them:
 | `index.html` | The page skeleton |
 | `style.css` | All styling (light + dark theme) |
 | `data.js` | The content: 60 exercises with rep goals, 38 variations, warm-ups, and which muscle groups each one works |
-| `app.js` | The logic: navigation, logging, stats, saving/loading — and what the radar shows |
+| `app.js` | The app itself: saving and loading, navigation, every screen and what its buttons do |
+| `ui.js` | The shared pieces the screens are written with: dates, numbers, sets in words, small bits of HTML |
+| `charts.js` | The bar and line charts (kilos moved, a group's weeks, an exercise's sessions, body weight) |
+| `report.js` | The week in review, written out from the numbers training.js works out |
 | `model.js` | The data rules: what a saved state looks like, how it's cleaned on load, how two devices merge |
 | `training.js` | The training rules: weeks, hard sets per muscle group, weekly targets |
 | `radar.js` | Draws the radar charts (the Skills ladders and the Body muscle groups) |

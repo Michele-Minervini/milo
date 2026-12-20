@@ -1,7 +1,11 @@
 /* ============================================================
-   Milo — app logic
-   Plain JavaScript, no dependencies.
-   The stored state (data v6) is described at the top of model.js, which
+   Milo — the app: storage, navigation, every screen and its buttons.
+   Plain JavaScript, no dependencies, no build step. The pieces without
+   state live in their own files, loaded before this one: model.js (the
+   stored data), training.js (the training numbers), radar.js, ui.js
+   (dates, numbers, sets in words), charts.js and report.js (the week in
+   review). This file keeps what needs the app's state and the page.
+   The stored state is described at the top of model.js, which
    also holds everything that validates, migrates and merges it. Older
    shapes migrate automatically on load. The `mts` / `pm` stamps and
    `deleted` tombstones exist only for sync: they let two devices merge
@@ -39,7 +43,10 @@
     training: typeof TRAINING === "undefined" ? null : TRAINING.BUILD,
     radar: typeof RADAR === "undefined" ? null : RADAR.BUILD,
     qr: typeof QR === "undefined" ? null : QR.BUILD,
-    sync: typeof SYNC === "undefined" ? null : SYNC.BUILD
+    sync: typeof SYNC === "undefined" ? null : SYNC.BUILD,
+    ui: typeof UI === "undefined" ? null : UI.BUILD,
+    charts: typeof CHARTS === "undefined" ? null : CHARTS.BUILD,
+    report: typeof REPORT === "undefined" ? null : REPORT.BUILD
   };
   var staleParts = Object.keys(buildParts).filter(function (k) { return buildParts[k] !== BUILD; });
   if (staleParts.length) { showUpdateScreen(staleParts); return; }
@@ -53,6 +60,29 @@
   var defaultState = MODEL.defaultState, sanitizeState = MODEL.sanitizeState;
   var variationByName = MODEL.variationByName;
   var isBodyweight = MODEL.isBodyweight, isTraining = MODEL.isTraining;
+
+  // The same for the shared pieces (ui.js), the charts (charts.js) and the
+  // week in review (report.js): plain functions with no state.
+  var esc = UI.esc, ico = UI.ico, TROPHY = UI.TROPHY, recMark = UI.recMark, fmtKg = UI.fmtKg, fmtInt = UI.fmtInt,
+      fmtSets = UI.fmtSets, setsWord = UI.setsWord, pctText = UI.pctText, signed = UI.signed,
+      trendAmount = UI.trendAmount, fmtTime = UI.fmtTime, fmtDuration = UI.fmtDuration, snapStep = UI.snapStep,
+      clampSets = UI.clampSets, parseKgInput = UI.parseKgInput, kgTypedBad = UI.kgTypedBad, DOW_SHORT = UI.DOW_SHORT,
+      DOW_LONG = UI.DOW_LONG, MON_LONG = UI.MON_LONG, dayMonth = UI.dayMonth, shortDay = UI.shortDay,
+      longDay = UI.longDay, dayLabel = UI.dayLabel, agoPhrase = UI.agoPhrase, dayYear = UI.dayYear,
+      dayMon = UI.dayMon, dayHead = UI.dayHead, changeSince = UI.changeSince, agoText = UI.agoText,
+      quickDays = UI.quickDays, quickTs = UI.quickTs, quickMode = UI.quickMode, groupColorVar = UI.groupColorVar,
+      groupName = UI.groupName, areaColorVar = UI.areaColorVar, shortAreaName = UI.shortAreaName,
+      stdLabelFor = UI.stdLabelFor, exName = UI.exName, exColor = UI.exColor, exSubline = UI.exSubline,
+      EQUIP_NAME = UI.EQUIP_NAME, CHART_NAME = UI.CHART_NAME, hasKg = UI.hasKg, repUnit = UI.repUnit,
+      rangeText = UI.rangeText, fixedTime = UI.fixedTime, oneSet = UI.oneSet, bandText = UI.bandText,
+      gymEntryText = UI.gymEntryText, lastSetsText = UI.lastSetsText, bodySetText = UI.bodySetText,
+      setsSummary = UI.setsSummary, topSet = UI.topSet, isWeighIn = UI.isWeighIn, weighText = UI.weighText,
+      searchKey = UI.searchKey, searchStem = UI.searchStem, tbar = UI.tbar, slots = UI.slots, dotsText = UI.dotsText,
+      slotKeyHTML = UI.slotKeyHTML, noteHTML = UI.noteHTML, dayPickHTML = UI.dayPickHTML,
+      secsRowHTML = UI.secsRowHTML, secsStepperHTML = UI.secsStepperHTML, pickRowHTML = UI.pickRowHTML, tileHTML = UI.tileHTML,
+      SCALES = UI.SCALES, MEDAL = UI.MEDAL, GOAL = UI.GOAL, SECS_STEP = UI.SECS_STEP;
+  var fromFirst = CHARTS.fromFirst, sparklineSVG = CHARTS.sparklineSVG, lineChartSVG = CHARTS.lineChartSVG,
+      movedBarsSVG = CHARTS.movedBarsSVG, eightWeeksSVG = CHARTS.eightWeeksSVG;
 
   // Plain DOM and inline styles on purpose: this runs when the other files —
   // style.css included — can't be trusted to be from this release.
@@ -370,29 +400,6 @@
 
   function $(sel, root) { return (root || document).querySelector(sel); }
 
-  // Safe for both text and attribute contexts (escapes quotes too).
-  function esc(s) {
-    return String(s)
-      .replace(/&(?!#?\w+;)/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;")
-      .replace(/'/g, "&#39;");
-  }
-
-  function areaColorVar(a) { return "var(--c-" + a.id + ")"; }
-  // Muscle groups: colour tokens in style.css (--g-*), names in data.js.
-  function groupColorVar(g) { return "var(--g-" + g + ")"; }
-  function groupName(g) { return (GROUP_INFO[g] && GROUP_INFO[g].name) || g; }
-
-  function stdLabelFor(area, stepIdx, stdIdx) {
-    return area.steps[stepIdx].standards[stdIdx - 1].label;
-  }
-
-  function shortAreaName(a) {
-    return a.id === "hspu" ? "Handstands" : a.name;
-  }
-
   function videoURL(area, step) {
     var q = (step.name + " exercise tutorial")
       .replace(/½/g, "half ")
@@ -458,12 +465,6 @@
     return state.log.filter(function (e) { return dateStr(e.ts) === dateKey; })
       .sort(function (a, b) { return a.ts - b.ts; });
   }
-  function setsSummary(e, step) {
-    var unit = (step && step.timed) ? "sec" : "reps";
-    if (e.sets.length === 1) return e.sets[0] + " " + unit;
-    return e.sets.length + " sets: " + e.sets.join(", ") + " " + unit;
-  }
-  function topSet(e) { return e.sets.reduce(function (m, v) { return v > m ? v : m; }, 0); }
   // When a ladder was last practised: a skill session of it, or a session
   // of an exercise that is one of its steps (TRAINING.twinIds) with a set
   // that counts — pull-ups logged at the gym are pull-up practice.
@@ -689,18 +690,6 @@
 
   var restEnd = 0, restInterval = null, audioCtx = null;
 
-  function fmtTime(sec) {
-    sec = Math.max(0, Math.round(sec));
-    return Math.floor(sec / 60) + ":" + pad2(sec % 60);
-  }
-  // Clock format reads badly mid-sentence ("hold 0:30"), so prose gets this.
-  function fmtDuration(sec) {
-    sec = Math.max(0, Math.round(sec));
-    if (sec < 60) return sec + " seconds";
-    var m = Math.floor(sec / 60), s = sec % 60;
-    var mins = m + (m === 1 ? " minute" : " minutes");
-    return s ? mins + " " + s + "s" : mins;
-  }
   function ensureAudio() {
     try {
       var AC = window.AudioContext || window.webkitAudioContext;
@@ -1136,11 +1125,6 @@
   var currentTab = null;
   var tabScroll = {};
 
-  var DOW_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-  var DOW_LONG = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-  var MON_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-  var MON_LONG = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-
   function initialTab() {
     try {
       var t = sessionStorage.getItem(TAB_KEY);
@@ -1186,104 +1170,11 @@
 
   /* ---------- Shared pieces: dates, set counts, the target bar, day dots ---------- */
 
-  // A chart bar with rounded top corners, from the baseline B up to top, as
-  // an SVG path with its hover text (already escaped).
-  function barPath(cls, x, bw, top, B, radius, title) {
-    var rr = Math.min(radius, B - top);
-    return '<path class="' + cls + '" d="M' + x.toFixed(1) + "," + B + " V" + (top + rr).toFixed(1) +
-      " Q" + x.toFixed(1) + "," + top.toFixed(1) + " " + (x + rr).toFixed(1) + "," + top.toFixed(1) +
-      " H" + (x + bw - rr).toFixed(1) + " Q" + (x + bw).toFixed(1) + "," + top.toFixed(1) + " " + (x + bw).toFixed(1) + "," + (top + rr).toFixed(1) +
-      " V" + B + ' Z"><title>' + title + "</title></path>";
-  }
-  // A chart's weeks from the first one with something in it (has: the test).
-  function fromFirst(weeks, has) {
-    for (var i = 0; i < weeks.length; i++) if (has(weeks[i])) return weeks.slice(i);
-    return [];
-  }
-  // −/＋ on a stepper: to the next multiple of step up or down (from 23, ＋5
-  // is 25 and −5 is 20). The margin keeps 2.5 / 0.5 = 4.999… on 5.
-  function snapStep(cur, step, dir) {
-    return dir > 0 ? Math.floor(cur / step + 1e-9) * step + step : Math.ceil(cur / step - 1e-9) * step - step;
-  }
-
-  // One date style everywhere, whatever the device's language: "20 Dec",
-  // "Sun 20 Dec", "Sunday 20 December", with the year once it isn't this one
-  // (dayMon, dayYear, dayHead).
-  function dayMonth(ts) { var d = new Date(ts); return d.getDate() + " " + MON_SHORT[d.getMonth()]; }
-  function shortDay(ts) { return DOW_SHORT[new Date(ts).getDay()] + " " + dayMonth(ts); }
-  function longDay(ts) { var d = new Date(ts); return DOW_LONG[d.getDay()] + " " + d.getDate() + " " + MON_LONG[d.getMonth()]; }
-  // "Today", "Yesterday", else "Tue 22 Sep".
-  function dayLabel(ts) {
-    var k = dateStr(ts), t0 = startOfDay(nowMs());
-    if (k === dateStr(t0.getTime())) return "Today";
-    if (k === dateStr(addDays(t0, -1).getTime())) return "Yesterday";
-    return shortDay(ts);
-  }
-  function agoPhrase(ts) {
-    var d = dayDelta(ts, nowMs());
-    return d <= 0 ? "today" : (d === 1 ? "yesterday" : d + " days ago");
-  }
-  // A date that may be far back: "Mon 3 Aug", with the year once it isn't this one.
-  function dayYear(ts) {
-    var y = new Date(ts).getFullYear();
-    return shortDay(ts) + (y === new Date(nowMs()).getFullYear() ? "" : " " + y);
-  }
-  // "+0.4 kg", "−0.4 kg" (a real minus sign). No arrows and no colours for a
-  // body measure: neither direction is good or bad by itself.
-  function signed(x, unit) { return (x < 0 ? "\u2212" : "+") + fmtKg(Math.abs(x)) + " " + unit; }
-  // "−0.4 kg since Mon 28 Sep", "Same as Mon 28 Sep" — never "−0 kg".
-  function changeSince(change, ts, unit) {
-    return change === 0 ? "Same as " + dayYear(ts) : signed(change, unit) + " since " + dayYear(ts);
-  }
-  // A record is one mark everywhere: the trophy, with words for a screen reader.
-  var TROPHY = "&#127942;", SCALES = "&#9878;&#65039;", MEDAL = "&#127941;", GOAL = "&#127919;";
-  // (Not ico(): its right margin would open a gap before a comma after it.)
-  function recMark() { return '<span aria-hidden="true">' + TROPHY + '</span><span class="visually-hidden">, a record</span>'; }
-  function fmtSets(n) { return TRAINING.fmtSets(n); }
-  function setsWord(n) { return fmtSets(n) + (n === 1 ? " set" : " sets"); }
   // "6 chest sets", "3 shoulder sets".
   var SET_WORD = { chest: "chest", back: "back", shoulders: "shoulder", arms: "arm", abs: "abs", legs: "leg" };
-  function ico(html) { return '<span class="ico" aria-hidden="true">' + html + "</span>"; }
 
-  // A bar against the group's own target: track 1.25 × the top, the target
-  // as a tinted band with two ticks, the sets done in the group's colour, and
-  // a small ▴ where an even pace would be by today.
-  function tbar(sets, lo, hi, pace) {
-    var max = hi * 1.25;
-    var p = function (x) { return Math.max(0, Math.min(1, x / max)) * 100; };
-    return '<span class="tb" aria-hidden="true"><span class="tb-track"></span>' +
-      '<span class="tb-band" style="left:' + p(lo).toFixed(1) + "%;right:" + (100 - p(hi)).toFixed(1) + '%"></span>' +
-      (sets > 0 ? '<span class="tb-fill" style="width:' + p(sets).toFixed(1) + '%"></span>' : "") +
-      '<span class="tb-tick" style="left:' + p(lo).toFixed(1) + '%"></span><span class="tb-tick" style="left:' + p(hi).toFixed(1) + '%"></span>' +
-      (pace ? '<span class="tb-pace" style="left:' + p(pace).toFixed(1) + '%"></span>' : "") + "</span>";
-  }
   var TB_LEGEND = '<p class="tb-legend" aria-hidden="true"><span><i class="lg-tband"></i>target</span>' +
     '<span><i class="lg-pace"></i>an even pace by today</span></p>';
-
-  // Six fixed slots, 3 × 2, in the order of the bars: a dot's place says
-  // which group it is, not only its colour. Two levels: a solid dot for a
-  // group trained directly that day (direct), a ring for one that only got
-  // its sets by helping other exercises. Without `direct`, all solid.
-  function slots(groups, direct) {
-    return '<span class="slots" aria-hidden="true">' + MODEL.GROUPS.map(function (g) {
-      if (groups.indexOf(g) === -1) return "<i></i>";
-      var helped = !!direct && direct.indexOf(g) === -1;
-      return '<i class="on' + (helped ? " helped" : "") + '" style="--area:' + groupColorVar(g) + '"></i>';
-    }).join("") + "</span>";
-  }
-  // The same in words, for a screen reader: "Shoulders; helped: Back, Arms".
-  function dotsText(groups, direct) {
-    var d = groups.filter(function (g) { return direct.indexOf(g) !== -1; }).map(groupName);
-    var h = groups.filter(function (g) { return direct.indexOf(g) === -1; }).map(groupName);
-    return d.join(", ") + (h.length ? (d.length ? "; " : "") + "helped: " + h.join(", ") : "");
-  }
-  function slotKeyHTML() {
-    var G = MODEL.GROUPS;
-    return '<div class="slot-key" aria-hidden="true">' + slots(G) +
-      '<span class="sk-rows"><span>' + G.slice(0, 3).map(groupName).join(" &middot; ") + "</span><span>" +
-      G.slice(3).map(groupName).join(" &middot; ") + "</span></span></div>" +
-      '<p class="slot-lv" aria-hidden="true"><span><i></i>trained directly</span><span><i class="helped"></i>only as a helper</span></p>';
-  }
 
   // This week, group by group: sets, target, zone, and where an even pace
   // would be by now. standing (TRAINING.paceZone): "target" (in the range or
@@ -1748,7 +1639,7 @@
     var shown = fromFirst(weeks, function (w) { return w.kg > 0; });
     var bw = TRAINING.bodyWeight(state.log, now);
     var diff = function (a, b) { var d = a - b; return d === 0 ? "the same" : (d > 0 ? "+" : "&#8722;") + fmtInt(Math.abs(d)) + " kg"; };
-    var tile = function (val, label, sub) { return reportTile(val, label, sub); };
+    var tile = function (val, label, sub) { return tileHTML(val, label, sub); };
     var todaySub = prev ? "last " + esc(day.name) + " day at home (" + esc(shortDay(day.lastHome)) + "): " + fmtInt(prev.kg) + " kg" + (today.entries ? " &middot; " + diff(today.kg, prev.kg) : "")
       : "first " + esc(day.name) + " day at home";
     var weekSub = wkPrev.entries ? "last week: " + fmtInt(wkPrev.kg) + " kg" + (wk.entries ? " &middot; " + diff(wk.kg, wkPrev.kg) : "") : "the first week at home";
@@ -1770,26 +1661,6 @@
       goalRowHTML(now) +
       (shown.length ? movedBarsSVG(shown) : "") +
       body + "</div>";
-  }
-  // The kilos moved at home each week, as bars (this week lighter while it
-  // is under way).
-  function movedBarsSVG(weeks) {
-    var max = Math.max(1, Math.max.apply(null, weeks.map(function (w) { return w.kg; })));
-    var W = 300, L = 4, B = 84, TOPY = 18, slot = (W - L) / Math.max(weeks.length, 4), bw = Math.min(44, Math.max(6, slot - 8));
-    var y = function (v) { return B - (B - TOPY) * v / max; };
-    var s = "";
-    weeks.forEach(function (w, i) {
-      var x = L + slot * i + (slot - bw) / 2, now = i === weeks.length - 1, d = new Date(w.ts);
-      if (w.kg > 0) {
-        var top = y(w.kg);
-        s += barPath("bar" + (now ? " now" : ""), x, bw, top, B, 3, "Week of " + esc(shortDay(w.ts)) + ": " + fmtInt(w.kg) + " kg") +
-          '<text class="vlbl" x="' + (x + bw / 2).toFixed(1) + '" y="' + (top - 5).toFixed(1) + '" text-anchor="middle">' + (w.kg >= 10000 ? (Math.round(w.kg / 100) / 10) + "t" : fmtInt(w.kg)) + "</text>";
-      }
-      s += '<text class="tick' + (now ? " nowlbl" : "") + '" x="' + (x + bw / 2).toFixed(1) + '" y="' + (B + 16) + '" text-anchor="middle">' + (now ? "now" : dayMonth(d)) + "</text>";
-    });
-    s += '<line class="base" x1="' + L + '" y1="' + B + '" x2="' + W + '" y2="' + B + '"/>';
-    return '<div class="wk8 homebars" style="--area:var(--accent)"><svg viewBox="0 0 ' + W + ' 106" role="img" aria-label="' +
-      esc("Kilos moved at home, week by week: " + weeks.map(function (w) { return shortDay(w.ts) + " " + fmtInt(w.kg) + " kg"; }).join(", ")) + '">' + s + "</svg></div>";
   }
 
   function whatsNewLineHTML() {
@@ -1962,8 +1833,6 @@
      Nothing is stored but which week's line was seen (per device). */
 
   var REPORT_SEEN_KEY = "milo.reportSeen";
-  var DAY_PART_NAMES = ["Morning", "Afternoon", "Evening", "Night"];
-  var WEEKDAY_SHORT = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
   // The week the review opens on: last week, the last whole one.
   function lastWeekKey(now) { return dateStr(TRAINING.addWeeks(now, -1)); }
   function openReport(key) {
@@ -1983,288 +1852,13 @@
       '<button class="nc-x" id="reportLineX" type="button" aria-label="Put away the week in review">&#10005;</button></div>';
   }
 
-  // A number against the weeks before: "+1.5 on your average", "same as…".
-  function vsAvg(v, avg, unit) {
-    if (avg === null) return "your first weeks";
-    var d = Math.round((v - avg) * 10) / 10;
-    if (d === 0) return "as your average";
-    return (d > 0 ? "+" : "−") + Math.abs(d) + (unit ? " " + unit : "") + " on your average";
-  }
-  function reportTile(value, label, sub) {
-    return '<div class="rv-tile"><span class="rv-val">' + value + '</span><span class="rv-lab">' + label + '</span><span class="rv-sub">' + sub + "</span></div>";
-  }
-
-  // The notes, in words.
-  function reportNoteHTML(n) {
-    var g = n.group ? "<b>" + esc(groupName(n.group)) + ":</b> " : "", text = "", icon = "&#8226;";
-    switch (n.kind) {
-      case "low":
-        icon = "&#65291;";
-        text = g + fmtSets(n.sets) + " of " + n.lo + "&#8211;" + n.hi + " hard sets" + (n.twice ? ", under target two weeks running" : "") +
-          ". About " + fmtSets(Math.ceil(n.lo - n.sets)) + " more next week: one more exercise, or a set more on a few.";
-        break;
-      case "stall":
-        var ex = TRAINING.exercise(n.exId);
-        icon = "&#8635;";
-        text = "<b>" + esc(exName(n.exId)) + ":</b> no step up in its last " + TRAINING.STALL_SESSIONS + " sessions (" + esc(bandText(ex, n.kg, n.reps)) + "). " +
-          "Next time one more rep where you can; still stuck, go about 10% lighter for a week and build back up.";
-        break;
-      case "high":
-        icon = "&#8722;";
-        text = g + fmtSets(n.sets) + " hard sets, past the top of " + n.hi + ". Fine if you recover well; if it drags, a set or two fewer.";
-        break;
-      case "gap": text = g + "not trained for " + n.days + " days."; break;
-      case "weigh": text = "No weigh-in for " + n.days + " days: <b>&#65291; Log &#8594; Weigh-in</b> keeps the body weight line going."; break;
-      case "empty": text = "No training logged this week."; break;
-      case "good": icon = "&#10003;"; text = "Every muscle group on target. Keep it going."; break;
-      default: return "";
-    }
-    return '<li class="rv-note ' + n.kind + '"' + (n.group ? ' style="--area:' + groupColorVar(n.group) + '"' : "") + '><span class="rv-ni" aria-hidden="true">' + icon + "</span><span>" + text + "</span></li>";
-  }
-
-  // Volume: a row per group, the week's sets against the target band.
-  function reportBarsHTML(r) {
-    return '<div class="rv-bars">' + r.groups.map(function (x) {
-      var max = Math.max(x.hi * 1.25, x.sets, 1);
-      var pc = function (v) { return Math.min(100, v / max * 100).toFixed(1) + "%"; };
-      var d = x.sets - x.prev;
-      return '<div class="rv-row" style="--area:' + groupColorVar(x.group) + '">' +
-        '<span class="rv-gname">' + esc(groupName(x.group)) + "</span>" +
-        '<span class="rv-track" aria-hidden="true"><span class="rv-band" style="left:' + pc(x.lo) + ";width:calc(" + pc(x.hi) + " - " + pc(x.lo) + ')"></span>' +
-        '<span class="rv-fill" style="width:' + pc(x.sets) + '"></span></span>' +
-        '<span class="rv-num"><b>' + esc(fmtSets(x.sets)) + "</b>/" + x.lo + "&#8211;" + x.hi + "</span>" +
-        '<span class="rv-meta">' + (x.days === 1 ? "1 day" : x.days + " days") + " &middot; " +
-        (d === 0 ? "same as the week before" : (d > 0 ? "+" : "−") + esc(fmtSets(Math.abs(d))) + " on the week before") + "</span></div>";
-    }).join("") + "</div>";
-  }
-
-  // The last weeks, group by group: each cell a week, filled by how far
-  // its sets got towards the target (one hue per row: the group's).
-  var ZONE_WORD = { none: "none", low: "under half the target", building: "under the target", on: "on target", above: "past the top" };
-  function reportGridHTML(r) {
-    var weeks = r.history, last = weeks.length - 1;
-    var head = '<div class="rv-grow rv-ghead"><span class="rv-gname"></span>' + weeks.map(function (w, i) {
-      var d = new Date(w.start);
-      return '<span class="rv-cell">' + (i === last ? (r.current ? "now" : "&#9679;") : (i % 3 === 0 ? d.getDate() + "/" + (d.getMonth() + 1) : "")) + "</span>";
-    }).join("") + "</div>";
-    var tg = TRAINING.targets(state.settings.vol);
-    var rows = MODEL.GROUPS.map(function (g) {
-      return '<div class="rv-grow" style="--area:' + groupColorVar(g) + '"><span class="rv-gname">' + esc(groupName(g)) + "</span>" + weeks.map(function (w) {
-        var z = w.zones[g];
-        return '<span class="rv-cell z-' + z + '" title="' + esc(groupName(g) + ", week of " + shortDay(w.start) + ": " + setsWord(w.sets[g]) + " (" + ZONE_WORD[z] + ")") + '"></span>';
-      }).join("") + "</div>";
-    }).join("");
-    var table = '<table class="visually-hidden"><caption>Hard sets per muscle group, last ' + weeks.length + " weeks</caption><tr><th>Week of</th>" +
-      MODEL.GROUPS.map(function (g) { return "<th>" + esc(groupName(g)) + " (" + tg[g][0] + "&#8211;" + tg[g][1] + ")</th>"; }).join("") + "</tr>" +
-      weeks.map(function (w) { return "<tr><td>" + esc(shortDay(w.start)) + "</td>" + MODEL.GROUPS.map(function (g) { return "<td>" + esc(fmtSets(w.sets[g])) + "</td>"; }).join("") + "</tr>"; }).join("") + "</table>";
-    return '<div class="rv-grid" aria-hidden="true">' + head + rows + "</div>" + table +
-      '<div class="legend lc-legend rv-legend" aria-hidden="true"><span><i class="rv-key z-low"></i>Under half</span><span><i class="rv-key z-building"></i>Under target</span>' +
-      '<span><i class="rv-key z-on"></i>On target</span><span><i class="rv-key z-above"></i>Past the top</span><span><i class="rv-key z-none"></i>None</span></div>';
-  }
-
-  // A small line: a strength index or a week's count, no axes.
-  function sparkSVG(vals, label) {
-    if (vals.length < 2) return "";
-    var lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals);
-    if (hi - lo < 2) { lo -= 1; hi += 1; }
-    var W = 120, H = 36, P = 3;
-    var pts = vals.map(function (v, i) {
-      return (P + (W - 2 * P) * i / (vals.length - 1)).toFixed(1) + "," + (H - P - (H - 2 * P) * (v - lo) / (hi - lo)).toFixed(1);
-    });
-    var lastPt = pts[pts.length - 1].split(",");
-    return '<svg viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="' + esc(label) + '"><polyline class="sp-line" points="' + pts.join(" ") + '"/>' +
-      '<circle class="sp-end" cx="' + lastPt[0] + '" cy="' + lastPt[1] + '" r="3"/></svg>';
-  }
-
-  function reportStrengthHTML(r) {
-    var cards = MODEL.GROUPS.map(function (g) {
-      var weeks = fromFirst(r.strength[g], function (w) { return w.n > 0; });
-      var vals = [100].concat(weeks.map(function (w) { return w.index; }));
-      var total = weeks.length ? weeks[weeks.length - 1].index - 100 : 0;
-      var enough = weeks.filter(function (w) { return w.n > 0; }).length >= 2;
-      return '<div class="rv-spark" style="--area:' + groupColorVar(g) + '"><span class="rv-sname">' + esc(groupName(g)) + "</span>" +
-        (enough ? '<span class="rv-spct">' + esc(pctText(total)) + "</span>" + sparkSVG(vals, "Strength for " + groupName(g) + ": " + pctText(total) + " over " + weeks.length + " weeks")
-          : '<span class="rv-sempty">Not enough to compare yet</span>') + "</div>";
-    }).join("");
-    return '<div class="rv-sparks">' + cards + "</div>" +
-      '<p class="lc-cap">Each group from 100: the exercises you repeated, each against its own last session (estimated 1-rep max for weights, reps for the rest), over the last ' + TRAINING.REVIEW_WEEKS + " weeks.</p>";
-  }
-
-  // A trend's value in words: "62.5 kg", "45 sec", "1 rep", "12 reps".
-  function trendAmount(kind, v) {
-    if (kind === "secs") return v + " sec";
-    if (kind === "reps") return v + (v === 1 ? " rep" : " reps");
-    return fmtKg(v) + " kg";
-  }
-
-  // A main lift's chart, up to the end of the week.
-  function reportLiftHTML(r, l) {
-    var ex = TRAINING.exercise(l.exId);
-    if (!ex) return "";
-    var tr = TRAINING.trend(gym(), l.exId, 52, state.log), pts = tr.points.filter(function (p) { return p.ts < r.end; }).slice(-26);
-    if (pts.length < 2) return "";
-    var est = tr.kind === "e1rm" || tr.kind === "body", weight = tr.kind !== "reps" && tr.kind !== "secs";
-    var num = function (v) { return est ? Math.round(v * 2) / 2 : v; };
-    var amount = function (v) { return trendAmount(tr.kind, num(v)); };
-    var lo = Infinity, hi = -Infinity;
-    var points = pts.map(function (p, i) {
-      lo = Math.min(lo, p.value); hi = Math.max(hi, p.value);
-      return { x: i / (pts.length - 1), v: p.value, big: p.record, tip: shortDay(p.ts) + ": " + amount(p.value) };
-    });
-    var a = pts[0], b = pts[pts.length - 1];
-    var title = tr.kind === "kg" ? (ex.load === "added" ? "top added weight" : "top weight") : (CHART_NAME[tr.kind] || "").toLowerCase();
-    return '<p class="rv-lift"><b>' + esc(ex.name) + "</b> &middot; " + esc(title) + "</p>" +
-      '<div class="lc" style="--area:' + groupColorVar(l.group) + '">' + lineChartSVG(points, {
-        scale: TRAINING.chartScale(lo, hi, weight ? Math.max(4, 0.15 * hi) : 4),
-        left: dayMon(a.ts), right: dayMon(b.ts), end: weight ? fmtKg(num(b.value)) : String(b.value), h: 124,
-        aria: ex.name + ", " + title + ", last " + pts.length + " sessions: from " + amount(a.value) + " to " + amount(b.value) + "."
-      }) + "</div>";
-  }
-
-  // Training days a week: one bar a week.
-  function reportDaysSVG(r) {
-    var weeks = r.perWeek, max = Math.max(4, Math.max.apply(null, weeks.map(function (w) { return w.n; })));
-    var W = 300, L = 20, B = 96, TOPY = 12, slot = (W - L) / weeks.length, bw = Math.max(4, slot - 3);
-    var y = function (v) { return B - (B - TOPY) * v / max; };
-    var s = "";
-    for (var t = 0; t <= max; t += 2) {
-      s += '<line class="grid" x1="' + L + '" x2="' + W + '" y1="' + y(t).toFixed(1) + '" y2="' + y(t).toFixed(1) + '"/>' +
-        '<text class="tick" x="' + (L - 5) + '" y="' + (y(t) + 4).toFixed(1) + '" text-anchor="end">' + t + "</text>";
-    }
-    weeks.forEach(function (w, i) {
-      var x = L + slot * i + (slot - bw) / 2, now = i === weeks.length - 1;
-      if (w.n > 0) {
-        var top = y(w.n);
-        s += barPath("bar" + (now && r.current ? " now" : "") + (now ? " this" : ""), x, bw, top, B, 3, "Week of " + esc(shortDay(w.start)) + ": " + w.n + (w.n === 1 ? " training day" : " training days"));
-      }
-    });
-    var d0 = new Date(weeks[0].start);
-    s += '<line class="base" x1="' + L + '" y1="' + B + '" x2="' + W + '" y2="' + B + '"/>' +
-      '<text class="tick" x="' + L + '" y="' + (B + 16) + '" text-anchor="start">' + dayMonth(d0) + "</text>" +
-      '<text class="tick" x="' + W + '" y="' + (B + 16) + '" text-anchor="end">' + (r.current ? "this week" : "that week") + "</text>";
-    return '<div class="wk8 rv-days" style="--area:var(--accent)"><svg viewBox="0 0 ' + W + ' 118" role="img" aria-label="' +
-      esc("Training days in each of the last " + weeks.length + " weeks: " + weeks.map(function (w) { return w.n; }).join(", ")) + '">' + s + "</svg></div>";
-  }
-
-  // When sessions began: weekdays down, parts of the day across, a dot as
-  // big as how often.
-  function reportWhenHTML(r) {
-    var max = 0, best = null;
-    r.when.forEach(function (row, d) { row.forEach(function (n, p) { if (n > max) { max = n; best = [d, p]; } }); });
-    if (!max) return '<p class="empty-line">Sessions logged afterwards for an earlier day don&#8217;t say when they were done, so there is nothing to show yet.</p>';
-    var head = '<div class="rv-wrow rv-whead"><span></span>' + DAY_PART_NAMES.map(function (n) { return "<span>" + n + "</span>"; }).join("") + "</div>";
-    var rows = r.when.map(function (row, d) {
-      return '<div class="rv-wrow"><span class="rv-wday">' + WEEKDAY_SHORT[d] + "</span>" + row.map(function (n, p) {
-        var size = n ? Math.round(8 + 18 * Math.sqrt(n / max)) : 4;
-        return '<span class="rv-wcell"><i class="' + (n ? "on" : "") + '" style="width:' + size + "px;height:" + size + 'px" title="' +
-          esc(WEEKDAY_SHORT[d] + " " + DAY_PART_NAMES[p].toLowerCase() + ": " + n + (n === 1 ? " session" : " sessions")) + '"></i></span>';
-      }).join("") + "</div>";
-    }).join("");
-    var long = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
-    return '<div class="rv-when" role="img" aria-label="' + esc("When your sessions began over the last " + TRAINING.REVIEW_WEEKS + " weeks. Most often " + long[best[0]] + " " + DAY_PART_NAMES[best[1]].toLowerCase() + ".") + '">' +
-      head + rows + "</div>" +
-      '<p class="lc-cap">Most often: ' + long[best[0]] + " " + DAY_PART_NAMES[best[1]].toLowerCase() + ", over the last " + TRAINING.REVIEW_WEEKS + " weeks. Morning is from 5, afternoon from 12, evening from 17, night from 22.</p>";
-  }
-
-  function reportBodyHTML(r) {
-    if (!r.body) return '<p class="empty-line">No weigh-ins yet. <b>&#65291; Log &#8594; Weigh-in</b>, once a week.</p>';
-    var from = TRAINING.addWeeks(r.start, -(TRAINING.REVIEW_WEEKS - 1));
-    var ws = state.log.filter(function (e) { return isWeighIn(e) && e.ts >= from && e.ts < r.end; }).sort(function (a, b) { return a.ts - b.ts; });
-    var line = "";
-    if (ws.length >= 2) {
-      var span = Math.max(1, dayDelta(from, r.end - 1)), lo = Infinity, hi = -Infinity;
-      var pts = ws.map(function (e) { lo = Math.min(lo, e.kg); hi = Math.max(hi, e.kg); return { x: dayDelta(from, e.ts) / span, v: e.kg, tip: shortDay(e.ts) + ": " + fmtKg(e.kg) + " kg" }; });
-      line = '<div class="lc" style="--area:var(--accent)">' + lineChartSVG(pts, {
-        scale: TRAINING.chartScale(lo, hi, 4), left: dayMon(from), right: dayMon(r.end - 1), h: 124,
-        aria: "Body weight over the last " + TRAINING.REVIEW_WEEKS + " weeks: from " + fmtKg(ws[0].kg) + " kg to " + fmtKg(ws[ws.length - 1].kg) + " kg."
-      }) + "</div>";
-    }
-    return '<p class="rv-bodyline"><b>' + esc(fmtKg(r.body.kg)) + " kg</b> on " + esc(shortDay(r.body.ts)) +
-      (r.body.change !== null ? " &middot; " + (r.body.change === 0 ? "same as the weigh-in before" : (r.body.change > 0 ? "+" : "−") + esc(fmtKg(Math.abs(r.body.change))) + " kg on the one before") : "") + "</p>" + line;
-  }
-
-  // The review's part for a week with something done at home in it: days,
-  // kilos moved (against the week before, home weeks only), what was set
-  // there and the weekly goal.
-  function reportHomeHTML(r) {
-    var hm = r.home;
-    if (!hm) return "";
-    var kgSub = hm.prevKg === null ? "the first week at home"
-      : (hm.prevKg > 0 ? (function () {
-          var ch = Math.round((hm.kg - hm.prevKg) / hm.prevKg * 100);
-          return (ch > 0 ? "+" : (ch < 0 ? "&#8722;" : "")) + Math.abs(ch) + "% on the week before";
-        })() : "0 kg the week before");
-    var nHome = hm.bests.filter(function (b) { return b.home; }).length, nRec = hm.bests.length - nHome;
-    var bestSub = !hm.bests.length ? "none this week" : [nHome ? nHome + (nHome === 1 ? " home best" : " home bests") : "",
-      nRec ? nRec + (nRec === 1 ? " record" : " records") : ""].filter(Boolean).join(", ");
-    var bests = hm.bests.map(function (b) {
-      var ex = TRAINING.exercise(b.exId);
-      return '<li><span class="rv-ni" aria-hidden="true">' + (b.home ? MEDAL : TROPHY) + "</span><span><b>" + esc(exName(b.exId)) + "</b> &middot; " +
-        esc(oneSet(ex, b.kg, b.reps)) + (b.home ? " &middot; home best" : " &middot; record") + " &middot; " + esc(shortDay(b.ts)) + "</span></li>";
-    }).join("");
-    var g = hm.goal, gTile = "";
-    if (g) {
-      var unit = g.k === "days" ? (g.n === 1 ? " day" : " days") : (g.k === "reps" ? " reps" : " kg");
-      gTile = reportTile(esc(fmtInt(g.done)), "of " + esc(fmtInt(g.n)) + unit,
-        (g.met ? "&#10003; weekly goal met" : (r.current ? "weekly goal, so far" : "weekly goal")) + (g.k === "reps" ? " &middot; " + esc(exName(g.ex)) : ""));
-    }
-    return "<h4>&#127968; At home</h4>" +
-      '<div class="rv-tiles">' +
-      reportTile(String(hm.days), hm.days === 1 ? "day at home" : "days at home", esc(fmtInt(hm.sets)) + (hm.sets === 1 ? " set" : " sets")) +
-      reportTile(esc(fmtInt(hm.kg)), "kg moved at home", kgSub) +
-      reportTile(String(hm.bests.length), hm.bests.length === 1 ? "best set at home" : "bests set at home", bestSub) +
-      gTile + "</div>" +
-      (bests ? '<ul class="rv-notes rv-recs">' + bests + "</ul>" : "") +
-      '<p class="lc-cap">Kilos moved: reps &#215; kg of home sessions, push-ups, pull-ups and dips with your body weight, set against home weeks only. ' +
-      "Dumbbell work done at home stays out of the gym numbers below; a home best (" + MEDAL + ") is a set with weights heavier than any before at home, or with more reps at the heaviest.</p>";
-  }
-
   function reportPaneHTML(key) {
     var now = nowMs(), r = TRAINING.weekReport(state.log, dateFromKey(key), state.settings.vol, now, gym(), state.settings.homeGoal);
     if (!r) return "";
-    var thisWeek = r.current, canNext = !thisWeek;
-    var recs = r.records.map(function (x) {
-      var ex = TRAINING.exercise(x.exId);
-      return '<li><span class="rv-ni" aria-hidden="true">' + TROPHY + "</span><span><b>" + esc(exName(x.exId)) + "</b> &middot; " + esc(oneSet(ex, x.kg, x.reps)) + " &middot; " + esc(shortDay(x.ts)) + "</span></li>";
-    }).join("");
-    var prog = MODEL.GROUPS.map(function (g) {
-      var p = r.progress[g], n = p.up + p.same + p.down;
-      if (!n) return "";
-      var bits = [];
-      if (p.up) bits.push(p.up + " up");
-      if (p.same) bits.push(p.same + " the same");
-      if (p.down) bits.push(p.down + " down");
-      return '<div class="rv-prow" style="--area:' + groupColorVar(g) + '"><span class="rv-gname">' + esc(groupName(g)) + "</span><span>" + bits.join(" &middot; ") + "</span></div>";
-    }).join("");
-    var lifts = r.lifts.map(function (l) { return reportLiftHTML(r, l); }).join("");
-    var avgDays = r.perWeek.filter(function (w) { return w.n > 0; }).length;
-    return sheetHead({ title: "&#128202; Week in review", sub: esc(TRAINING.weekLabel(r.start)) + (thisWeek ? " &middot; so far" : "") }) +
-      '<div class="sheet-body volinfo report">' +
-      '<div class="rv-nav"><button type="button" class="btn" id="rvPrev">&#8249; Week before</button>' +
-      (canNext ? '<button type="button" class="btn" id="rvNext">' + (r.end > TRAINING.addWeeks(now, -1) ? "This week" : "Week after") + " &#8250;</button>" : "") + "</div>" +
-      '<div class="rv-tiles">' +
-      // A week under way isn't set against whole weeks.
-      reportTile(String(r.workouts), r.workouts === 1 ? "training day" : "training days", thisWeek ? "so far this week" : esc(vsAvg(r.workouts, r.workoutsAvg, ""))) +
-      reportTile(esc(fmtSets(r.sets)), "hard sets", thisWeek ? "so far this week" : esc(vsAvg(r.sets, r.setsAvg, ""))) +
-      reportTile(String(r.records.length), r.records.length === 1 ? "record" : "records", r.streak ? "streak: " + r.streak + (r.streak === 1 ? " week" : " weeks") : "no streak yet") +
-      reportTile(r.body ? esc(fmtKg(r.body.kg)) : "&#8212;", "kg body weight", r.body ? (r.body.change !== null ? (r.body.change > 0 ? "+" : (r.body.change < 0 ? "−" : "")) + esc(fmtKg(Math.abs(r.body.change))) + " kg on the one before" : "latest weigh-in") : "no weigh-in") +
-      "</div>" +
-      reportHomeHTML(r) +
-      (r.notes.length ? "<h4>" + (thisWeek ? "Worth a look" : "For next week") + '</h4><ul class="rv-notes">' + r.notes.map(reportNoteHTML).join("") + "</ul>" : "") +
-      "<h4>Volume</h4>" + reportBarsHTML(r) +
-      '<p class="lc-cap">Hard sets against your target (the shaded band); days with a hard set for the group, and the change on the week before.</p>' +
-      "<h4>The last " + r.history.length + " weeks</h4>" + reportGridHTML(r) +
-      "<h4>Progress</h4>" +
-      (recs ? '<ul class="rv-notes rv-recs">' + recs + "</ul>" : "") +
-      (prog ? '<div class="rv-prog">' + prog + "</div>" + '<p class="lc-cap">Gym exercises against their last session before this week: a heavier top weight, or more reps at the same.</p>' : "") +
-      reportStrengthHTML(r) + lifts +
-      "<h4>Habits</h4>" + reportDaysSVG(r) +
-      '<p class="lc-cap">Training days a week' + (avgDays ? ", " + (Math.round(r.perWeek.reduce(function (s2, w) { return s2 + w.n; }, 0) / avgDays * 10) / 10) + " on average in the weeks you trained" : "") +
-      ". Streak: " + r.streak + (r.streak === 1 ? " week" : " weeks") + " in a row with " + TRAINING.STREAK_WORKOUTS + " or more.</p>" +
-      "<h5>When you train</h5>" + reportWhenHTML(r) +
-      "<h4>Body weight</h4>" + reportBodyHTML(r) +
-      "</div>";
+    return sheetHead({ title: "&#128202; Week in review", sub: esc(TRAINING.weekLabel(r.start)) + (r.current ? " &middot; so far" : "") }) +
+      REPORT.bodyHTML(r, { log: state.log, vol: state.settings.vol, index: gym(), now: now });
   }
+
   function wireReport(sheet, key) {
     var step = function (n) {
       var top = uiStack[uiStack.length - 1];
@@ -2491,43 +2085,6 @@
 
   var MULT_TEXT = { 1: "full", 0.5: "&frac12;", 0.25: "&frac14;" };
 
-  function eightWeeksSVG(g, weeks, lo, hi) {
-    var vals = weeks.map(function (w) { return w.sets[g] || 0; });
-    var max = Math.max(hi * 1.25, Math.max.apply(null, vals));
-    var W = 300, L = 24, B = 124, TOPY = 18, slot = (W - L) / weeks.length, bw = 20;
-    var y = function (v) { return B - (B - TOPY) * v / max; };
-    var s = '<rect class="band" x="' + L + '" y="' + y(hi).toFixed(1) + '" width="' + (W - L) + '" height="' + (y(lo) - y(hi)).toFixed(1) + '"/>' +
-      '<line class="band-edge" x1="' + L + '" x2="' + W + '" y1="' + y(hi).toFixed(1) + '" y2="' + y(hi).toFixed(1) + '"/>' +
-      '<line class="band-edge" x1="' + L + '" x2="' + W + '" y1="' + y(lo).toFixed(1) + '" y2="' + y(lo).toFixed(1) + '"/>' +
-      '<text class="tick" x="' + (L - 5) + '" y="' + (y(hi) + 4).toFixed(1) + '" text-anchor="end">' + hi + "</text>" +
-      '<text class="tick" x="' + (L - 5) + '" y="' + (y(lo) + 4).toFixed(1) + '" text-anchor="end">' + lo + "</text>";
-    weeks.forEach(function (w, i) {
-      var x = L + slot * i + (slot - bw) / 2, v = vals[i], now = i === weeks.length - 1;
-      if (v > 0) {
-        var top = y(v);
-        s += barPath("bar" + (now ? " now" : ""), x, bw, top, B, 4, "Week of " + esc(shortDay(w.start)) + ": " + esc(setsWord(v)));
-      }
-      if (now) s += '<text class="vlbl" x="' + (x + bw / 2).toFixed(1) + '" y="' + (y(v) - 5).toFixed(1) + '" text-anchor="middle">' + esc(fmtSets(v)) + "</text>";
-      var d = new Date(w.start);
-      var lbl = now ? "now" : (i % 2 === 0 ? dayMonth(d) : "");
-      if (lbl) s += '<text class="tick' + (now ? " nowlbl" : "") + '" x="' + (x + bw / 2).toFixed(1) + '" y="' + (B + 16) + '" text-anchor="middle">' + lbl + "</text>";
-    });
-    s += '<line class="base" x1="' + L + '" y1="' + B + '" x2="' + W + '" y2="' + B + '"/>';
-    var aria = "Hard sets for " + groupName(g) + " in each of the last " + weeks.length + " weeks: " + weeks.map(function (w, i) {
-      return (i === weeks.length - 1 ? "this week so far " : "week of " + shortDay(w.start) + " ") + fmtSets(vals[i]);
-    }).join(", ");
-    return '<svg viewBox="0 0 ' + W + ' 146" role="img" aria-label="' + esc(aria) + '">' + s + "</svg>";
-  }
-
-  // "4,320": a whole number with thousands apart.
-  function fmtInt(n) { return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ","); }
-  // A session's top sets as text: "9, 8, 8 × 20 kg", "15, 12 reps", "45, 40 sec".
-  function bandText(ex, kg, reps) { return setsText(ex, reps, reps.map(function () { return kg; })); }
-  // "+4%", "−1.5%", "0%": a change in per cent — one decimal under 10.
-  function pctText(x) {
-    var a = Math.abs(x) < 9.95 ? Math.round(x * 10) / 10 : Math.round(x);
-    return a === 0 ? "0%" : (a < 0 ? "−" : "+") + Math.abs(a) + "%";
-  }
   var PROG_TAG = {
     up: '<span aria-hidden="true">&#9650; </span>up', same: '<span aria-hidden="true">= </span>same',
     down: '<span aria-hidden="true">&#9660; </span>down', "new": "new", back: "back"
@@ -2710,13 +2267,6 @@
      box took room on every sheet. A note already there shows the box;
      "＋ Note" opens it for that sheet (draft.noteOpen) and puts the cursor
      in it. */
-  function noteHTML(id, draft, placeholder) {
-    if (!(draft && (draft.note || draft.noteOpen))) {
-      return '<button type="button" class="linkbtn noteadd" data-note="' + id + '">&#65291; Note</button>';
-    }
-    return '<h4><label for="' + id + '">Note (optional)</label></h4>' +
-      '<textarea id="' + id + '" class="lognote" rows="2" maxlength="280" placeholder="' + placeholder + '">' + esc(draft.note || "") + "</textarea>";
-  }
   // read: the form's own reader, so nothing typed is lost to the redraw.
   function wireNoteAdd(sheet, draft, read) {
     var b = $(".noteadd", sheet);
@@ -2740,30 +2290,6 @@
   var DATE_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
   var quickDraft = null;
 
-  function quickDays() {
-    var t = startOfDay(nowMs());
-    return {
-      today: dateStr(t.getTime()),
-      yesterday: dateStr(addDays(t, -1).getTime()),
-      before: dateStr(addDays(t, -2).getTime())
-    };
-  }
-
-  // When a quick entry happened: now if it's for today, else midday of that
-  // day (clear of midnight and of daylight-saving jumps, which are at night).
-  function quickTs(key) {
-    if (key === dateStr(nowMs())) return nowMs();
-    var d = new Date(dateFromKey(key));
-    d.setHours(12, 0, 0, 0);
-    return d.getTime();
-  }
-
-  function clampSets(v, fallback) {
-    if (v === "" || v == null) return fallback;
-    var n = Math.round(Number(v));
-    return isFinite(n) ? Math.min(LIM.quickSets[1], Math.max(LIM.quickSets[0], n)) : fallback;
-  }
-
   // id: an existing quick entry to edit, or nothing for a new one.
   // id: a quick gym log to edit, or nothing for a new one. group: a muscle
   // group to start ticked (opened from that group's sheet).
@@ -2786,23 +2312,6 @@
       quickDraft.sets[g] = n || QUICK_DEFAULT_SETS;
     });
     pushView({ t: "quick", x: e ? e.id : undefined });
-  }
-
-  // Which day chip a draft's date is, right now.
-  function quickMode(d) {
-    var k = quickDays();
-    return d.pick ? "pick" : (d.date === k.today ? "today" : (d.date === k.yesterday ? "yesterday" : "pick"));
-  }
-  // A form's day: Today, Yesterday or Pick a day, with the date box under
-  // it for a picked day. cls tells the forms' chips apart (qday, wday,
-  // gday); id and label are the date box's.
-  function dayPickHTML(cls, mode, date, id, label) {
-    var chip = function (m, text) {
-      return '<button type="button" class="chip ' + cls + (mode === m ? " sel" : "") + '" data-day="' + m + '" aria-pressed="' + (mode === m) + '">' + text + "</button>";
-    };
-    return '<div class="chips" role="group" aria-label="Day">' + chip("today", "Today") + chip("yesterday", "Yesterday") + chip("pick", "Pick a day") + "</div>" +
-      (mode === "pick" ? '<label class="visually-hidden" for="' + id + '">' + label + "</label>" +
-        '<input type="date" id="' + id + '" class="qdate" value="' + esc(date) + '" min="2000-01-01" max="' + quickDays().today + '">' : "");
   }
 
   function quickAnyOn() {
@@ -3036,7 +2545,6 @@
   // saving: 27.4 for 72.4 would wreck the chart's scale.
   var WEIGH_TYPO = 0.1;
 
-  function isWeighIn(e) { return !!e && e.kind === "body"; }
   // That day's weigh-in (the latest), leaving one id out; or null.
   function weighInOn(dateKey, notId) {
     var found = null;
@@ -3048,12 +2556,6 @@
     var found = null;
     state.log.forEach(function (e) { if (isWeighIn(e) && e.id !== notId && dateStr(e.ts) < dateKey) found = e; });
     return found;
-  }
-  function weighText(e) { return fmtKg(e.kg) + " kg" + (e.waist ? " · waist " + fmtKg(e.waist) + " cm" : ""); }
-  // "3 Aug", with the year once it isn't this one.
-  function dayMon(ts) {
-    var y = new Date(ts).getFullYear();
-    return dayMonth(ts) + (y === new Date(nowMs()).getFullYear() ? "" : " " + y);
   }
 
   // id: a weigh-in to edit. Without one: today's weigh-in if there is one —
@@ -3582,12 +3084,6 @@
     return null;
   }
 
-  // "Today", "Yesterday", else the day — with its year once that isn't this one.
-  function dayHead(ts) {
-    var l = dayLabel(ts);
-    return l === shortDay(ts) ? dayYear(ts) : l;
-  }
-
   /* ---- Records and milestones, newest first ---- */
 
   var recordsView = { filter: "all", shown: 40 };
@@ -3664,12 +3160,6 @@
   /* ---------- ＋ Log: what did you train? ---------- */
 
   function openLogPick() { pushView({ t: "logpick" }); }
-
-  function pickRowHTML(attrs, color, icon, name, sub) {
-    return '<button class="librow" type="button" ' + attrs + ' style="--area:' + color + '">' +
-      '<span class="libicon" aria-hidden="true">' + icon + '</span><span class="libinfo"><span class="libname">' + name + "</span>" +
-      '<span class="libsub">' + sub + '</span></span><span class="chev" aria-hidden="true">&#8250;</span></button>';
-  }
 
   function logPickPaneHTML() {
     var plan = todaysPlan().filter(function (p) { return !p.done; });
@@ -3992,68 +3482,6 @@
   var twinNews = "";          // a ladder standard the last gym save met (applyTwinStandards)
   var gymDraft = null;      // the top gym view's draft: { exId, entryId, date, pick, rows: [{ kg, reps, done, savedKg, savedReps }], note, dirty, shown }
 
-  function exName(exId) {
-    var ex = TRAINING.exercise(exId);
-    return ex ? ex.name : "Unknown exercise";
-  }
-  function exColor(ex) { return ex ? groupColorVar(ex.p) : "var(--axis)"; }
-  function hasKg(ex) { return !ex || ex.load !== "bw"; }
-  function repUnit(ex) { return ex && ex.timed ? "sec" : "reps"; }
-  // "8–12", or "40" for a range that is one number (a set time).
-  function rangeText(ex) { return ex.lo === ex.hi ? String(ex.lo) : ex.lo + "–" + ex.hi; }
-  // A timed exercise done for a set time: its range is one number.
-  function fixedTime(ex) { return !!ex && !!ex.timed && ex.lo === ex.hi; }
-
-  // "Chest · helps arms, shoulders · dumbbells · kg per hand"
-  function exSubline(ex) {
-    if (!ex) return "";
-    var bits = [groupName(ex.p)];
-    if (ex.s && ex.s.length) bits.push("helps " + ex.s.map(function (g) { return groupName(g).toLowerCase(); }).join(", "));
-    bits.push(EQUIP_NAME[ex.equip] || ex.equip);
-    if (ex.perHand) bits.push("kg per hand");
-    if (ex.load === "assist") bits.push("kg = assistance");
-    if (ex.load === "added") bits.push("kg = added weight");
-    return bits.map(esc).join(" &middot; ");
-  }
-  var EQUIP_NAME = { barbell: "barbell", dumbbell: "dumbbells", machine: "machine", cable: "cable", kettlebell: "kettlebell", bodyweight: "bodyweight", other: "other" };
-
-  // "8, 8, 7 × 60 kg" when one weight, else "8 × 60, 8 × 62.5 kg"; bodyweight: "12, 10, 9 reps".
-  function setsText(ex, sets, kg) {
-    var unit = repUnit(ex);
-    if (!hasKg(ex) || kg.every(function (w) { return !w; })) return sets.join(", ") + " " + unit;
-    var one = kg.every(function (w) { return w === kg[0]; });
-    var suffix = ex && ex.load === "assist" ? " kg assist" : (ex && ex.load === "added" ? " kg added" : " kg");
-    if (one) return sets.join(", ") + (ex && ex.timed ? " sec" : "") + " × " + fmtKg(kg[0]) + suffix;
-    return sets.map(function (r, i) { return r + " × " + fmtKg(kg[i]); }).join(", ") + suffix;
-  }
-  // One set, written like every other set here: "5 × 43.25 kg", "6 × 2.5 kg
-  // added", "16 reps", "1 rep", "45 sec". For records and a group's exercise.
-  function oneSet(ex, kg, reps) {
-    if (hasKg(ex) && kg > 0) return setsText(ex, [reps], [kg]);
-    return reps + (ex && ex.timed ? " sec" : (reps === 1 ? " rep" : " reps"));
-  }
-  // The counted sets of a gym entry, and how many warm-ups it has besides.
-  // only: every set is a warm-up (marked by hand) — then `sets` lists them.
-  function countedSets(e) {
-    var work = TRAINING.workingSets(e), kgs = Array.isArray(e.kg) ? e.kg : [];
-    var ws = [], wk = [], warm = 0;
-    e.sets.forEach(function (r, i) { if (work[i]) { ws.push(r); wk.push(kgs[i] || 0); } else if (r > 0) warm++; });
-    if (ws.length) return { sets: ws, kg: wk, warm: warm, only: false };
-    return { sets: e.sets.slice(), kg: e.sets.map(function (r, i) { return kgs[i] || 0; }), warm: 0, only: warm > 0 && Array.isArray(e.warm) };
-  }
-  function warmNote(n) { return n ? " (+" + n + " warm-up" + (n === 1 ? "" : "s") + ")" : ""; }
-  // A logged gym entry in one line: "3 sets (+1 warm-up): 8, 8, 7 × 60 kg".
-  function gymEntryText(e) {
-    var ex = TRAINING.exercise(e.exId), c = countedSets(e), n = c.sets.length;
-    if (c.only) return "Warm-ups only: " + setsText(ex, c.sets, c.kg);
-    return n + (n === 1 ? " set" : " sets") + warmNote(c.warm) + ": " + setsText(ex, c.sets, c.kg);
-  }
-  // The same for "Last time" lines: "8, 8, 7 × 60 kg (+1 warm-up)".
-  function lastSetsText(ex, e) {
-    var c = countedSets(e);
-    return (c.only ? "warm-ups only, " : "") + setsText(ex, c.sets, c.kg) + warmNote(c.warm);
-  }
-
   /* ---- Picker ---- */
 
   // g: a muscle group whose exercises come first (from its sheet on Body).
@@ -4070,19 +3498,6 @@
       if (ex && !ex.del && !ex.retired) out.push(ex);
     }
     return out;
-  }
-
-  // What the picker's search compares: lowercase, without spaces, hyphens
-  // or punctuation, so "pull up", "pull-up" and "pullup" all find "Pull-up".
-  function searchKey(text) {
-    return String(text).toLowerCase().replace(/[\s\-\u2010-\u2015_.,;:()'\u2019\/]+/g, "");
-  }
-
-  // The same, minus one final "s" per word, so "pull ups", "pushups" and
-  // "leg lifts" find Pull-up, Push-up and Leg lift.
-  function searchStem(text) {
-    return String(text).toLowerCase().split(/[\s\-\u2010-\u2015_.,;:()'\u2019\/]+/)
-      .map(function (w) { return w.replace(/s$/, ""); }).join("");
   }
 
   function exRowHTML(ex) {
@@ -4238,7 +3653,7 @@
   // exercise's own when that is shorter (data.js, GYM_REST: the abs circuit).
   // An exercise of your circuit: the circuit's rest (settings.circuitRest),
   // when one was chosen.
-  var SECS_MIN = 5, SECS_MAX = LIM.range[1], SECS_STEP = 5, REST_MAX = LIM.circuitRest[1];
+  var SECS_MIN = 5, SECS_MAX = LIM.range[1], REST_MAX = LIM.circuitRest[1];
   function restFor(ex) {
     var chosen = ex && TRAINING.circuitOf(ex.id) ? state.settings.circuitRest : null;
     if (chosen !== null && chosen !== undefined) return chosen;
@@ -4456,18 +3871,6 @@
     };
   }
 
-  // A row with a − / + stepper for a number of seconds. key: an exercise's
-  // id (the time its sets are done for) or "rest" (the circuit's rest).
-  function secsRowHTML(key, label, val, max) {
-    return '<div class="volrow secsrow"><span class="vlab" id="secs_' + key + 'L">' + label + "</span>" + secsStepperHTML(key, val, max) + "</div>";
-  }
-  // The stepper alone; its label is the element with id "secs_<key>L".
-  function secsStepperHTML(key, val, max) {
-    var id = "secs_" + key;
-    return '<span class="stepper"><button type="button" class="stepbtn" data-secs="' + esc(key) + '" data-dir="-1" aria-label="' + SECS_STEP + ' seconds less">&#8722;</button>' +
-      '<input class="stepval" type="text" inputmode="numeric" id="' + id + '" data-secs-in="' + esc(key) + '" data-max="' + max + '" value="' + val + '" aria-labelledby="' + id + 'L">' +
-      '<button type="button" class="stepbtn" data-secs="' + esc(key) + '" data-dir="1" aria-label="' + SECS_STEP + ' seconds more">&#43;</button></span>';
-  }
   // An exercise's set time is its range, as one number: your own value for
   // it, saved and synced like any change to an exercise.
   function saveSecs(key, n) {
@@ -4681,12 +4084,6 @@
     var nx = planNext(exId);
     return nx ? esc(exName(nx)) : (nx === "" ? "done for today" : "next exercise");
   }
-
-  function parseKgInput(v) {
-    var n = MODEL.parseKg(String(v == null ? "" : v));
-    return isFinite(n) && n > 0 ? MODEL.roundKg(n) : 0;
-  }
-  function kgTypedBad(v) { return String(v).trim() !== "" && !isFinite(MODEL.parseKg(String(v))); }
 
   function readGymInputs(sheet) {
     if (!gymDraft) return;
@@ -5459,7 +4856,6 @@
   // The chart of an exercise's latest sessions, with its words. "" when there
   // is nothing to chart yet. What is plotted depends on the exercise
   // (TRAINING.trend): an estimated 1-rep max, a top weight, reps or seconds.
-  var CHART_NAME = { e1rm: "Estimated 1-rep max", body: "Estimated 1-rep max, body weight in", assist: "Help from the machine", reps: "Most reps in a set", secs: "Longest set" };
   function exerciseChartHTML(ex) {
     var tr = TRAINING.trend(gym(), ex.id, null, state.log), pts = tr.points, kind = tr.kind;
     if (!pts.length) return "";
@@ -5521,11 +4917,6 @@
       (recN || anyGap ? '<div class="legend lc-legend" aria-hidden="true">' +
         (recN ? '<span><i class="lg-rec"></i>' + (kind === "e1rm" ? "New top weight" : "Record day") + "</span>" : "") +
         (anyGap ? '<span><i class="lg-gap"></i>More than 6 weeks off</span>' : "") + "</div>" : "") + weighFirst;
-  }
-  // "76 kg body + 6 × 10 kg added": what an estimate with body weight in
-  // was worked out from.
-  function bodySetText(ex, p) {
-    return fmtKg(p.body) + " kg body" + (p.kg > 0 ? " + " + oneSet(ex, p.kg, p.reps) : ", " + p.reps + (p.reps === 1 ? " rep" : " reps"));
   }
 
   // What a record is for this exercise, in one or two plain sentences.
@@ -6664,8 +6055,6 @@
 
   /* ---------- History rows (every kind of log entry) ---------- */
 
-  function fmtKg(x) { return String(Math.round(x * 100) / 100); }
-
   // One row in History or a day's list. Tapping it opens the sheet that
   // logged it: the skill form, the quick sheet, the gym sheet or the weigh-in.
   function entryRowHTML(e) {
@@ -6735,90 +6124,6 @@
       // (Not es.map(entryRowHTML): map would hand the index in as a second argument.)
       (es.length ? es.map(function (e) { return entryRowHTML(e); }).join("") : '<p class="empty">Nothing logged on this day.</p>') +
       "</div>";
-  }
-
-  /* ---------- Sparkline (per-exercise, top set over time) ---------- */
-
-  function sparklineSVG(entries) {
-    var arr = entries.slice().reverse().map(topSet); // oldest -> newest
-    if (arr.length < 2) return "";
-    var w = 240, h = 46, pad = 5;
-    var max = Math.max.apply(null, arr), min = Math.min.apply(null, arr);
-    var flat = (max === min);
-    var range = flat ? 1 : (max - min);
-    var pts = arr.map(function (v, i) {
-      var x = pad + (w - 2 * pad) * (i / (arr.length - 1));
-      // An all-equal series sits on the mid-line rather than flat on the floor.
-      var frac = flat ? 0.5 : ((v - min) / range);
-      var y = h - pad - (h - 2 * pad) * frac;
-      return { x: x, y: y, v: v };
-    });
-    var line = pts.map(function (p) { return p.x.toFixed(1) + "," + p.y.toFixed(1); }).join(" ");
-    var dots = pts.map(function (p, i) {
-      // Keep the label inside the box so it can't collide with the heading above.
-      var ly = Math.max(p.y - 6, 9);
-      var lbl = (i === 0 || i === pts.length - 1) ? '<text class="spark-lbl" x="' + p.x.toFixed(1) + '" y="' + ly.toFixed(1) + '" text-anchor="' + (i === 0 ? "start" : "end") + '">' + p.v + "</text>" : "";
-      return '<circle cx="' + p.x.toFixed(1) + '" cy="' + p.y.toFixed(1) + '" r="2.6"/>' + lbl;
-    }).join("");
-    // No preserveAspectRatio="none": that stretched the dots and labels into ovals.
-    return '<svg class="spark" viewBox="0 0 ' + w + " " + h + '" width="100%" height="' + h + '" role="img" aria-label="Top set over time"><polyline points="' + line + '"/>' + dots + "</svg>";
-  }
-
-  /* ---------- Line charts (an exercise's sessions, body weight) ---------- */
-
-  // points: oldest first, each { x (0–1, the caller's), v, line (the line's
-  // value when it isn't the dot's: an average), big (a record day), gap (the
-  // stretch arriving here is dotted: a long break), tip (hover text) }.
-  // opts: { scale (TRAINING.chartScale), aria, left, right (words under the
-  // two ends), end (the last value as text, written to the right of the last
-  // point so it can never sit on the line), h }.
-  // No width/height attributes and no preserveAspectRatio: the box scales as
-  // a whole (style.css, .lc svg), so dots stay round and the type matches
-  // the 8-week chart. The axis does not start at zero, so there is no filled
-  // area and no base line. "" for fewer than 2 usable points.
-  function lineChartSVG(points, opts) {
-    var o = opts || {}, sc = o.scale;
-    var pts = (Array.isArray(points) ? points : []).filter(function (p) { return p && isFinite(p.v) && isFinite(p.x); });
-    if (pts.length < 2 || !sc || !(sc.hi > sc.lo)) return "";
-    var W = 300, H = o.h || 146, T = 18, B = H - 22, L = 32;
-    var R = W - (o.end ? 44 : 10), PL = L + 8;
-    var f = function (n) { return n.toFixed(1); };
-    var X = function (p) { return PL + (R - PL) * Math.min(1, Math.max(0, p.x)); };
-    var Y = function (v) { return B - (B - T) * (Math.min(sc.hi, Math.max(sc.lo, v)) - sc.lo) / (sc.hi - sc.lo); };
-    var split = pts.some(function (p) { return isFinite(p.line); });   // the line is an average, not the dots
-    var lv = function (p) { return split && isFinite(p.line) ? p.line : p.v; };
-    var s = "";
-    sc.ticks.forEach(function (t) {
-      s += '<line class="grid" x1="' + L + '" x2="' + (R + 6) + '" y1="' + f(Y(t)) + '" y2="' + f(Y(t)) + '"/>' +
-        '<text class="tick" x="' + (L - 5) + '" y="' + f(Y(t) + 4) + '" text-anchor="end">' + esc(t) + "</text>";
-    });
-    var dot = function (p) {
-      return '<circle class="dot' + (split ? " raw" : (p.big ? " big" : "")) + '" cx="' + f(X(p)) + '" cy="' + f(Y(p.v)) +
-        '" r="' + (split ? 2 : (p.big ? 4 : 2.75)) + '"/>';
-    };
-    // Filled dots last, so a hollow neighbour never covers one.
-    var dots = pts.filter(function (p) { return !p.big; }).map(dot).join("") + pts.filter(function (p) { return p.big; }).map(dot).join("");
-    if (split) s += dots;                 // quiet dots UNDER an average line
-    var run = [];
-    var flush = function () { if (run.length > 1) s += '<polyline class="line" points="' + run.join(" ") + '"/>'; run = []; };
-    pts.forEach(function (p, i) {
-      if (i && p.gap) {
-        var q = pts[i - 1];
-        flush();
-        s += '<line class="line gap" x1="' + f(X(q)) + '" y1="' + f(Y(lv(q))) + '" x2="' + f(X(p)) + '" y2="' + f(Y(lv(p))) + '"/>';
-      }
-      run.push(f(X(p)) + "," + f(Y(lv(p))));
-    });
-    flush();
-    if (!split) s += dots;                // markers ON the line
-    if (o.left) s += '<text class="tick" x="' + L + '" y="' + (B + 16) + '" text-anchor="start">' + esc(o.left) + "</text>";
-    if (o.right) s += '<text class="tick" x="' + (R + 6) + '" y="' + (B + 16) + '" text-anchor="end">' + esc(o.right) + "</text>";
-    var last = pts[pts.length - 1];
-    if (o.end) s += '<text class="vlbl" x="' + f(X(last) + 8) + '" y="' + f(Y(lv(last)) + 4) + '" text-anchor="start">' + esc(o.end) + "</text>";
-    pts.forEach(function (p) {
-      if (p.tip) s += '<circle class="hit" cx="' + f(X(p)) + '" cy="' + f(Y(p.v)) + '" r="6"><title>' + esc(p.tip) + "</title></circle>";
-    });
-    return '<svg viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="' + esc(o.aria || "") + '">' + s + "</svg>";
   }
 
   /* ---------- Settings pane ---------- */
@@ -7703,15 +7008,6 @@
     if (syncErr) return "Last attempt failed: " + syncErr;
     if (!syncCfg.lastSync) return "Set up — not synced yet.";
     return "Last synced " + agoText(syncCfg.lastSync) + ".";
-  }
-
-  function agoText(ts) {
-    var mins = Math.floor((nowMs() - ts) / 60000);
-    if (mins < 1) return "just now";
-    if (mins < 60) return mins + (mins === 1 ? " minute ago" : " minutes ago");
-    var hrs = Math.floor(mins / 60);
-    if (hrs < 24) return hrs + (hrs === 1 ? " hour ago" : " hours ago");
-    return "on " + dateStr(ts);
   }
 
   function updateSyncUI() {
