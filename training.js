@@ -72,7 +72,7 @@
 var TRAINING = (function () {
   "use strict";
 
-  var BUILD = "milo-v36";
+  var BUILD = "milo-v37";
 
   var GROUPS = MODEL.GROUPS;
   var startOfDay = MODEL.startOfDay;
