@@ -376,7 +376,6 @@ header.app {
 .rung {
   display: grid;
   grid-template-columns: 34px 1fr auto;
-  align-items: center;
   gap: 11px;
   text-align: left;
   background: var(--surface);
@@ -401,7 +400,7 @@ header.app {
 
 .rung .info { min-width: 0; }
 .rung .info .nm { font-weight: 700; font-size: 0.9rem; display: flex; gap: 6px; align-items: center; }
-.rung .info .tg { font-size: 0.74rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rung .info .tg { font-size: 0.74rem; color: var(--muted); line-height: 1.35; margin-top: 2px; }
 .rung .chev { color: var(--muted); font-size: 1rem; }
 
 .tag {
@@ -569,25 +568,17 @@ header.app {
   flex: 1;
   min-width: 0;
   font: inherit;
-  font-size: 0.78rem;
   color: var(--ink-2);
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 10px;
   padding: 9px 11px;
 }
-/* iOS zooms the page when focusing inputs smaller than 16px — avoid that on touch */
-@media (hover: none) {
-  .copyrow input { font-size: 16px; }
-}
 
 /* Toast */
 
 #toast {
   position: fixed;
-  left: 50%;
-  bottom: calc(22px + env(safe-area-inset-bottom));
-  transform: translateX(-50%) translateY(16px);
   background: var(--ink);
   color: var(--page);
   border-radius: 999px;
@@ -598,10 +589,9 @@ header.app {
   opacity: 0;
   pointer-events: none;
   transition: opacity 180ms, transform 180ms;
-  max-width: 88vw;
   text-align: center;
 }
-#toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+#toast.show { opacity: 1; }
 
 
 @media (prefers-reduced-motion: reduce) {
@@ -705,9 +695,10 @@ header.app {
 }
 .lognote:focus { outline: 2px solid var(--area, var(--accent)); outline-offset: -1px; }
 
-/* Bigger inputs on touch screens so iOS doesn't zoom on focus */
+/* iOS zooms into inputs under 16px: these are 16px on touch screens (the
+   other inputs always are: see "Touch sizes"). */
 @media (hover: none) {
-  .setrow .setinput, .lognote { font-size: 16px; }
+  .setrow .setinput { font-size: 16px; }
 }
 
 /* --- Backup buttons in settings --- */
@@ -743,10 +734,6 @@ header.app {
 /* --- Floating rest-timer pill --- */
 #restpill {
   position: fixed;
-  left: 50%;
-  /* Sit clear of both the toast (bottom 22px) and any bottom Save button. */
-  bottom: calc(84px + env(safe-area-inset-bottom));
-  transform: translateX(-50%);
   z-index: 65;
   display: inline-flex;
   align-items: center;
@@ -877,7 +864,6 @@ button.today-card.setup .today-title { color: var(--accent); }
   border: 1px solid var(--border);
   background: var(--surface);
   border-radius: 999px;
-  padding: 5px 12px;
 }
 .ghostbtn[aria-pressed="true"] { border-color: var(--axis); color: var(--ink); }
 .ghostbtn[hidden] { display: none; }
@@ -1137,7 +1123,6 @@ button.today-card.setup .today-title { color: var(--accent); }
 .libwhere { font-size: 0.76rem; color: var(--area); font-weight: 650; margin-top: 2px; }
 
 /* --- Ladder rows now carry the description and all three goals --- */
-.rung .info .tg { white-space: normal; overflow: visible; line-height: 1.35; margin-top: 2px; }
 .rung .info .goals { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
 .goalpill {
   font-size: 0.7rem;
@@ -1205,9 +1190,6 @@ h4.tight { margin-bottom: 2px; }
 
 /* --- The ⓘ buttons --- */
 .infobtn {
-  width: 32px;
-  height: 32px;
-  margin: -6px 0;
   display: inline-grid;
   place-items: center;
   border-radius: 50%;
@@ -1236,7 +1218,6 @@ h4.tight { margin-bottom: 2px; }
   min-height: 44px;
   margin-top: 10px;
   font: inherit;
-  font-size: 0.95rem;
   color: var(--ink);
   background: var(--surface);
   border: 1px solid var(--border);
@@ -1312,7 +1293,6 @@ h4.tight { margin-bottom: 2px; }
 .stepval {
   width: 46px;
   font: inherit;
-  font-size: 1.05rem;
   font-weight: 750;
   text-align: center;
   font-variant-numeric: tabular-nums;
@@ -1342,10 +1322,6 @@ h4.tight { margin-bottom: 2px; }
   .sheet-foot .btn:disabled:hover { filter: none; }
 }
 
-/* iOS zooms into inputs under 16px — keep these at 16px on touch screens. */
-@media (hover: none) {
-  .stepval, .qdate { font-size: 16px; }
-}
 
 /* ==========================================================
    Milo: the four tabs (Today · Body · Skills · History)
@@ -1915,6 +1891,7 @@ body.pill-on #sheet .sheet-body { padding-bottom: calc(24px + env(safe-area-inse
 .ghostbtn { min-height: 40px; padding: 6px 14px; }
 .tdlink { min-height: 40px; }
 .iconbtn { min-width: 40px; }
+/* iOS zooms the page into an input under 16px. */
 .qdate, .lognote, .stepval, .copyrow input { font-size: 16px; }
 
 @media (max-width: 340px) {
