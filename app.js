@@ -413,16 +413,6 @@
 
   var reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-  function prettyDate(ts) {
-    var dd = dateStr(ts);
-    var today = startOfDay(nowMs());
-    if (dd === dateStr(today.getTime())) return "Today";
-    if (dd === dateStr(addDays(today, -1).getTime())) return "Yesterday";
-    try {
-      return new Date(ts).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric", year: "numeric" });
-    } catch (e) { return dd; }
-  }
-
   /* ---------- Standards: reading them and meeting them ----------
      TRAINING.parseStandard reads "2 sets of 25" / "hold 1 minute";
      TRAINING.stepStandard gives the highest standard (1–3) a session meets. */
@@ -1028,10 +1018,6 @@
     var gs = ghostOn ? ghostSnapshot() : null;
     radar.paintGhost(gs ? gs.v : null);
   }
-  function shortDate(dkey) {
-    try { return new Date(dateFromKey(dkey)).toLocaleDateString(undefined, { month: "short", day: "numeric" }); }
-    catch (e) { return dkey; }
-  }
   function updateGhostControl() {
     var btn = $("#ghostToggle");
     if (!btn) return;
@@ -1041,7 +1027,7 @@
       btn.disabled = false;
       btn.removeAttribute("title");
       btn.setAttribute("aria-pressed", ghostOn ? "true" : "false");
-      btn.textContent = ghostOn ? ("Hide start (" + shortDate(gs.d) + ")") : "Show where I started";
+      btn.textContent = ghostOn ? ("Hide start (" + dayMon(dateFromKey(gs.d)) + ")") : "Show where I started";
       return;
     }
     ghostOn = false;
@@ -1053,7 +1039,7 @@
       btn.hidden = false;
       btn.disabled = true;
       btn.removeAttribute("aria-pressed");
-      btn.textContent = "Starting point: " + shortDate(base.d);
+      btn.textContent = "Starting point: " + dayMon(dateFromKey(base.d));
       btn.title = "The dashed line appears here as soon as you move up a step or meet a new standard.";
       return;
     }
@@ -1167,9 +1153,8 @@
     var h = $("#tabTitle");
     if (!h || !currentTab) return;
     if (currentTab === "today") {
-      var d = new Date(nowMs());
-      h.innerHTML = '<span class="d-long">' + DOW_LONG[d.getDay()] + " " + d.getDate() + " " + MON_LONG[d.getMonth()] + "</span>" +
-        '<span class="d-short">' + DOW_SHORT[d.getDay()] + " " + d.getDate() + " " + MON_SHORT[d.getMonth()] + "</span>";
+      h.innerHTML = '<span class="d-long">' + longDay(nowMs()) + "</span>" +
+        '<span class="d-short">' + shortDay(nowMs()) + "</span>";
     } else {
       h.textContent = TAB_NAMES[currentTab];
     }
@@ -1200,7 +1185,11 @@
 
   /* ---------- Shared pieces: dates, set counts, the target bar, day dots ---------- */
 
-  function shortDay(ts) { var d = new Date(ts); return DOW_SHORT[d.getDay()] + " " + d.getDate() + " " + MON_SHORT[d.getMonth()]; }
+  // One date style everywhere, whatever the device's language: "20 Dec",
+  // "Sun 20 Dec", "Sunday 20 December", with the year once it isn't this one
+  // (dayMon, dayYear, dayHead).
+  function dayMonth(ts) { var d = new Date(ts); return d.getDate() + " " + MON_SHORT[d.getMonth()]; }
+  function shortDay(ts) { return DOW_SHORT[new Date(ts).getDay()] + " " + dayMonth(ts); }
   function longDay(ts) { var d = new Date(ts); return DOW_LONG[d.getDay()] + " " + d.getDate() + " " + MON_LONG[d.getMonth()]; }
   // "Today", "Yesterday", else "Tue 22 Sep".
   function dayLabel(ts) {
@@ -1777,7 +1766,7 @@
           " V" + B + ' Z"><title>Week of ' + esc(shortDay(w.ts)) + ": " + fmtInt(w.kg) + " kg</title></path>" +
           '<text class="vlbl" x="' + (x + bw / 2).toFixed(1) + '" y="' + (top - 5).toFixed(1) + '" text-anchor="middle">' + (w.kg >= 10000 ? (Math.round(w.kg / 100) / 10) + "t" : fmtInt(w.kg)) + "</text>";
       }
-      s += '<text class="tick' + (now ? " nowlbl" : "") + '" x="' + (x + bw / 2).toFixed(1) + '" y="' + (B + 16) + '" text-anchor="middle">' + (now ? "now" : d.getDate() + " " + MON_SHORT[d.getMonth()]) + "</text>";
+      s += '<text class="tick' + (now ? " nowlbl" : "") + '" x="' + (x + bw / 2).toFixed(1) + '" y="' + (B + 16) + '" text-anchor="middle">' + (now ? "now" : dayMonth(d)) + "</text>";
     });
     s += '<line class="base" x1="' + L + '" y1="' + B + '" x2="' + W + '" y2="' + B + '"/>';
     return '<div class="wk8 homebars" style="--area:var(--accent)"><svg viewBox="0 0 ' + W + ' 106" role="img" aria-label="' +
@@ -2124,7 +2113,7 @@
     });
     var d0 = new Date(weeks[0].start);
     s += '<line class="base" x1="' + L + '" y1="' + B + '" x2="' + W + '" y2="' + B + '"/>' +
-      '<text class="tick" x="' + L + '" y="' + (B + 16) + '" text-anchor="start">' + d0.getDate() + " " + MON_SHORT[d0.getMonth()] + "</text>" +
+      '<text class="tick" x="' + L + '" y="' + (B + 16) + '" text-anchor="start">' + dayMonth(d0) + "</text>" +
       '<text class="tick" x="' + W + '" y="' + (B + 16) + '" text-anchor="end">' + (r.current ? "this week" : "that week") + "</text>";
     return '<div class="wk8 rv-days" style="--area:var(--accent)"><svg viewBox="0 0 ' + W + ' 118" role="img" aria-label="' +
       esc("Training days in each of the last " + weeks.length + " weeks: " + weeks.map(function (w) { return w.n; }).join(", ")) + '">' + s + "</svg></div>";
@@ -2496,7 +2485,7 @@
       }
       if (now) s += '<text class="vlbl" x="' + (x + bw / 2).toFixed(1) + '" y="' + (y(v) - 5).toFixed(1) + '" text-anchor="middle">' + esc(fmtSets(v)) + "</text>";
       var d = new Date(w.start);
-      var lbl = now ? "now" : (i % 2 === 0 ? d.getDate() + " " + MON_SHORT[d.getMonth()] : "");
+      var lbl = now ? "now" : (i % 2 === 0 ? dayMonth(d) : "");
       if (lbl) s += '<text class="tick' + (now ? " nowlbl" : "") + '" x="' + (x + bw / 2).toFixed(1) + '" y="' + (B + 16) + '" text-anchor="middle">' + lbl + "</text>";
     });
     s += '<line class="base" x1="' + L + '" y1="' + B + '" x2="' + W + '" y2="' + B + '"/>';
@@ -2571,14 +2560,14 @@
       var d = new Date(w.start);
       return {
         x: (i + 1) / weeks.length, v: w.index,
-        tip: "Week of " + d.getDate() + " " + MON_SHORT[d.getMonth()] + ": " + (w.n ? pctText(w.change * 100) + " (" + w.n + (w.n === 1 ? " exercise)" : " exercises)") : "nothing to compare")
+        tip: "Week of " + dayMonth(d) + ": " + (w.n ? pctText(w.change * 100) + " (" + w.n + (w.n === 1 ? " exercise)" : " exercises)") : "nothing to compare")
       };
     }));
     var total = weeks[weeks.length - 1].index - 100, d0 = new Date(weeks[0].start);
     var words = (Math.abs(total) < 0.05 ? "Level" : (total > 0 ? "Up " : "Down ") + pctText(Math.abs(total)).slice(1)) + " over these " + weeks.length + " weeks.";
     return '<div class="lc">' + lineChartSVG(points, {
       scale: TRAINING.chartScale(lo, hi, 10),
-      left: d0.getDate() + " " + MON_SHORT[d0.getMonth()], right: "this week", end: pctText(total),
+      left: dayMonth(d0), right: "this week", end: pctText(total),
       aria: "Strength for " + groupName(g) + " over the last " + weeks.length + " weeks, starting from 100. " + words
     }) + "</div>" +
       '<p class="lc-cap">' + esc(words) + " The average of the exercises you repeated, each against its own last session: estimated 1-rep max for weights (pull-ups, chin-ups and dips with your body weight in, once you have weighed in), reps for the rest. " +
@@ -2818,7 +2807,7 @@
 
     return sheetHead({
       title: editing ? "Edit quick gym log" : "Quick gym log",
-      sub: esc(prettyDate(quickTs(d.date))),
+      sub: esc(dayHead(quickTs(d.date))),
       back: true,
       backLabel: "Cancel"
     }) +
@@ -2896,7 +2885,7 @@
       if (v > today) { toast("That day hasn't happened yet"); di.value = quickDraft.date; return; }
       quickDraft.date = v;
       var sub = $(".sheet-head .sub", sheet);
-      if (sub) sub.textContent = prettyDate(quickTs(v));
+      if (sub) sub.textContent = dayHead(quickTs(v));
     });
 
     sheet.querySelectorAll(".qrow").forEach(function (row) {
@@ -3041,8 +3030,8 @@
   function weighText(e) { return fmtKg(e.kg) + " kg" + (e.waist ? " · waist " + fmtKg(e.waist) + " cm" : ""); }
   // "3 Aug", with the year once it isn't this one.
   function dayMon(ts) {
-    var d = new Date(ts);
-    return d.getDate() + " " + MON_SHORT[d.getMonth()] + (d.getFullYear() === new Date(nowMs()).getFullYear() ? "" : " " + d.getFullYear());
+    var y = new Date(ts).getFullYear();
+    return dayMonth(ts) + (y === new Date(nowMs()).getFullYear() ? "" : " " + y);
   }
 
   // id: a weigh-in to edit. Without one: today's weigh-in if there is one —
@@ -3104,7 +3093,7 @@
     var waist = TRAINING.bodyWeight(state.log, nowMs()).waist.last;
     var clash = weighClashText();
     d.seen = weighTarget();
-    return sheetHead({ title: editing ? "Edit weigh-in" : "Weigh-in", sub: esc(prettyDate(quickTs(d.date))) }) +
+    return sheetHead({ title: editing ? "Edit weigh-in" : "Weigh-in", sub: esc(dayHead(quickTs(d.date))) }) +
       '<div class="sheet-body quickpane weighpane" style="--area:var(--accent)">' +
       "<h4>Day</h4>" +
       '<div class="chips" role="group" aria-label="Day">' + chip("today", "Today") + chip("yesterday", "Yesterday") + chip("pick", "Pick a day") + "</div>" +
@@ -3207,7 +3196,7 @@
       if (v > today) { toast("That day hasn't happened yet"); di.value = d.date; return; }
       d.date = v;
       var sub = $(".sheet-head .sub", sheet);
-      if (sub) sub.textContent = prettyDate(quickTs(v));
+      if (sub) sub.textContent = dayHead(quickTs(v));
       paintDay();
     });
 
@@ -5443,7 +5432,7 @@
     var a = pts[0], b = pts[pts.length - 1], lo = Infinity, hi = -Infinity, peak = a, recN = 0, anyGap = false;
     // Dates under the ends: with the year only when the two differ in it.
     var years = new Date(a.ts).getFullYear() !== new Date(b.ts).getFullYear();
-    var dm = function (ts) { var d = new Date(ts); return d.getDate() + " " + MON_SHORT[d.getMonth()] + (years ? " " + d.getFullYear() : ""); };
+    var dm = function (ts) { return dayMonth(ts) + (years ? " " + new Date(ts).getFullYear() : ""); };
     var points = pts.map(function (p, i) {
       lo = Math.min(lo, p.value); hi = Math.max(hi, p.value);
       if (kind === "assist" ? p.value < peak.value : p.value > peak.value) peak = p;
@@ -6218,7 +6207,7 @@
       : "";
     var recentHTML = recent.length
       ? '<div class="recent">' + recent.map(function (e) {
-          return '<div class="recent-row"><span class="rdate">' + esc(prettyDate(e.ts)) + "</span><span class=\"rsets\">" + esc(setsSummary(e, step)) +
+          return '<div class="recent-row"><span class="rdate">' + esc(dayHead(e.ts)) + "</span><span class=\"rsets\">" + esc(setsSummary(e, step)) +
             (e.gym ? ' <span class="rgym">' + ico("&#127947;&#65039;") + "logged as " + esc(twinEx.name) + "</span>" : "") + "</span></div>";
         }).join("") + "</div>"
       : '<p class="muted-note">No sessions logged for this exercise yet.</p>';
@@ -6814,7 +6803,7 @@
   function ghostSectionHTML() {
     var base = state.settings.ghostBase;
     var oldest = state.snapshots.length ? state.snapshots[0].d : "";
-    var day = base ? shortDate(base.d) : (oldest ? shortDate(oldest) : "");
+    var day = base ? dayMon(dateFromKey(base.d)) : (oldest ? dayMon(dateFromKey(oldest)) : "");
     return "<h4>&#8220;Where I started&#8221; line</h4>" +
       "<p>The dashed shape on your chart is your level" +
       (day ? " on <strong>" + esc(day) + "</strong>" : " on your first day") + ".</p>" +
