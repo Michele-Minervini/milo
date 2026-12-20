@@ -43,13 +43,16 @@ section("a record with weights: a heavier weight than ever, in a proper set");
     T.recordFloor("bench_db") === 6 && T.recordFloor("pullup_std") === 4 && T.recordFloor("plank") === 0 && T.recordFloor("nobody") === 0);
   const days = [[1, 43.25, 5], [4, 43.25, 6], [8, 43.25, 8], [11, 45.75, 5], [15, 48.25, 4], [18, 48.25, 5]];
   const log = days.map(d => pyr(S(d[0]), d[1], d[2]));
-  eq("a pyramid, day by day: only the days the top weight goes up", recs(log), ["09-11 5x45.75 kg", "09-15 4x48.25 kg"]);
-  const r = T.records(log)[0];
+  // One rule since milo-v37: more reps at the heaviest weight is a record too.
+  const ALL = ["09-04 6x43.25 reps", "09-08 8x43.25 reps", "09-11 5x45.75 kg", "09-15 4x48.25 kg", "09-18 5x48.25 reps"];
+  eq("a pyramid, day by day: each day the top weight goes up, or more reps at it", recs(log), ALL);
+  const r = T.records(log).find(x => x.by === "kg");
   eq("…the record names the entry and the set that holds it", [r.exId, r.id, r.i, r.ts], ["squat_bb", log[3].id, 6, S(11)]);
   eq("the first day is what there is to beat, never a record", recs(log.slice(0, 1)), []);
-  eq("more reps at the same weight is not a record (the chart shows those)", recs(log.slice(0, 3)), []);
-  eq("the same days logged before the W marks existed: the same records", recs(days.map(d => pyr(S(d[0]), d[1], d[2], false))), ["09-11 5x45.75 kg", "09-15 4x48.25 kg"]);
-  eq("a set marked W never counts, however heavy", recs([pyr(S(1), 40, 5), G(S(4), "squat_bb", [1, 6], [60, 40], { warm: [1, 0] })]), []);
+  eq("more reps at the same weight is a record too", recs(log.slice(0, 3)), ["09-04 6x43.25 reps", "09-08 8x43.25 reps"]);
+  eq("…the same reps again isn't", recs([pyr(S(1), 40, 5), pyr(S(4), 40, 5)]), []);
+  eq("the same days logged before the W marks existed: the same records", recs(days.map(d => pyr(S(d[0]), d[1], d[2], false))), ALL);
+  eq("a set marked W never counts, however heavy", recs([pyr(S(1), 40, 5), G(S(4), "squat_bb", [1, 5], [60, 40], { warm: [1, 0] })]), []);
   eq("…unmarked, the same set is the record", recs([pyr(S(1), 40, 5), G(S(4), "squat_bb", [3, 6], [60, 40], { warm: [0, 0] })]), ["09-04 3x60 kg"]);
   const two = [G(S(1), "squat_bb", [5], 40, { warm: [0] }), G(S(4), "squat_bb", [5], 40, { warm: [0] }), G(S(8), "squat_bb", [5, 5], 42.5, { warm: [0, 0] })];
   eq("the same set again leaves the mark where it was first made", T.standing(two.slice(0, 2), "squat_bb").w.ts, S(1));
@@ -61,7 +64,7 @@ section("a record with weights: a heavier weight than ever, in a proper set");
 section("the floor: two under the bottom of the range, the same for every set");
 {
   eq("dumbbell bench 8–12 after a big step: the 7 reps the sheet asked for are a record that day",
-    recs([G(S(1), "bench_db", [12, 12, 12], 16), G(S(4), "bench_db", [7, 6, 6], 18), G(S(8), "bench_db", [8, 7, 6], 18)]), ["09-04 7x18 kg"]);
+    recs([G(S(1), "bench_db", [12, 12, 12], 16), G(S(4), "bench_db", [7, 6, 6], 18), G(S(8), "bench_db", [8, 7, 6], 18)]), ["09-04 7x18 kg", "09-08 8x18 reps"]);
   eq("under the floor: neither a record nor in the way of the next one",
     recs([G(S(1), "bench_db", [12], 16), G(S(4), "bench_db", [5, 5, 4], 18), G(S(8), "bench_db", [6], 18)]), ["09-08 6x18 kg"]);
   eq("a heavy single in an 8–12 exercise is never one",
@@ -108,9 +111,10 @@ section("added weight (pull-ups, dips): more weight; with none on, more reps");
     G(S(10), "pullup_std", [6, 6, 5], 2.5), G(S(12), "pullup_std", [7], 2.5), G(S(15), "pullup_std", [8, 7, 13], [2.5, 2.5, 0]),
     G(S(17), "pullup_std", [6], 5), G(S(19), "pullup_std", [13], 5), G(S(21), "pullup_std", [13], 0), G(S(22), "pullup_std", [14], 0)
   ];
-  eq("reps while at bodyweight, then each new weight; never more reps at the same weight",
-    recs(log), ["09-03 9x0 reps", "09-05 10x0 reps", "09-08 12x0 reps", "09-10 6x2.5 kg", "09-15 13x0 reps", "09-17 6x5 kg", "09-22 14x0 reps"]);
-  check("…(19 and 21 Sep have no record)", !recs(log).some(r => /^09-(19|21)/.test(r)));
+  eq("reps while at bodyweight, each new weight, and more reps at the heaviest",
+    recs(log), ["09-03 9x0 reps", "09-05 10x0 reps", "09-08 12x0 reps", "09-10 6x2.5 kg", "09-12 7x2.5 reps", "09-15 13x0 reps", "09-17 6x5 kg", "09-19 13x5 reps", "09-22 14x0 reps"]);
+  check("…one a day: on the 15th, 13 reps without weight, not the 8 at 2.5 kg (more reps than ever comes first)", recs(log).filter(r => /^09-15/.test(r)).length === 1);
+  check("…(21 Sep has no record)", !recs(log).some(r => /^09-21/.test(r)));
   eq("13 reps with 5 kg on blocks a later 13 without; 14 beats it",
     recs([G(S(1), "pullup_std", [12], 0), G(S(4), "pullup_std", [13], 5), G(S(8), "pullup_std", [13], 0), G(S(11), "pullup_std", [14], 0)]), ["09-04 13x5 kg", "09-11 14x0 reps"]);
   eq("a first set without weight is a record when it beats every weighted set before it",
@@ -129,8 +133,8 @@ section("an assisted machine: less help; then the first rep with none");
   const log = [[1, [10], 40], [3, [12], 40], [5, [6, 6], 35], [8, [7], 35], [10, [8], 35], [12, [6], 30], [15, [1], 0], [17, [2], 0], [19, [12], 20]]
     .map(d => G(S(d[0]), "pullup_assist", d[1], d[2]));
   eq("(the retired assisted pull-up still resolves: old sessions keep their records)", T.exercise("pullup_assist").retired, true);
-  eq("less help is a record; more reps with the same help isn't; unassisted reps count from the first",
-    recs(log), ["09-05 6x35 kg", "09-12 6x30 kg", "09-15 1x0 reps", "09-17 2x0 reps"]);
+  eq("less help is a record, and so are more reps with the least help; unassisted reps count from the first",
+    recs(log), ["09-03 12x40 reps", "09-05 6x35 kg", "09-08 7x35 reps", "09-10 8x35 reps", "09-12 6x30 kg", "09-15 1x0 reps", "09-17 2x0 reps"]);
   eq("a helped set under the floor doesn't count", recs([G(S(1), "pullup_assist", [8], 40), G(S(4), "pullup_assist", [5], 35), G(S(8), "pullup_assist", [6], 35)]), ["09-08 6x35 kg"]);
   eq("on its chart every record day is marked, the first day with no help too",
     T.trend([G(S(1), "pullup_assist", [8], 40), G(S(4), "pullup_assist", [8], 30), G(S(8), "pullup_assist", [3], 0), G(S(11), "pullup_assist", [4], 0)], "pullup_assist").points.map(p => [p.value, p.record]),

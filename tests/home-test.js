@@ -98,7 +98,8 @@ section("records, charts and lifts: the gym's numbers stay the gym's");
     [["2026-12-01", "2026-12-04"], ["2026-12-02", "2026-12-18"]]);
   eq("the home index: only the home sessions with weights", [Object.keys(hidx.byEx), hidx.byEx.bench_db.days.map(d => d.day)], [["bench_db"], ["2026-12-15", "2026-12-17"]]);
   eq("…with records of its own: 12 kg after 10 at home", hidx.records.map(r => [r.exId, r.day, r.kg, r.reps]), [["bench_db", "2026-12-17", 12, 27]]);
-  eq("…which aren't the gym's: there, only the pull-up done at home (more reps than ever)", idx.records.map(r => [r.exId, r.day, r.by]), [["pullup_std", "2026-12-18", "reps"]]);
+  eq("…which aren't the gym's: there, the bench's extra rep at 22.5 kg and the pull-up done at home (more reps than ever)", idx.records.map(r => [r.exId, r.day, r.by]),
+    [["bench_db", "2026-12-04", "reps"], ["pullup_std", "2026-12-18", "reps"]]);
   eq("what there is to beat at the gym is still 22.5 kg", T.standing(log, "bench_db").show.kg, 22.5);
   eq("the bench's chart: the gym days only", T.trend(log, "bench_db").points.length, 2);
   eq("the same log without the home sessions: the same bench numbers", J(T.gymIndex(gym.concat(pull)).byEx.bench_db), J(idx.byEx.bench_db));
@@ -210,7 +211,8 @@ section("home bests: heavier, or more reps at the heaviest weight done at home")
   eq("…in any order", hb(shuffled(curls)), hb(curls));
   eq("what there is to beat at home: the heaviest, with the most reps done at it", (w => [w.kg, w.reps])(T.standing(T.gymIndex(curls, "home"), "curl_db").w), [12, 12]);
   eq("home bests are the home index's alone: none of them is the gym's", T.gymIndex(curls).records, []);
-  eq("the gym keeps its rule: more reps at the same weight is no record there", T.gymIndex([G(D(1), "curl_db", [10, 10, 10], 12), G(D(4), "curl_db", [12, 11, 10], 12)]).records, []);
+  eq("one rule at the gym too (since milo-v37): more reps at the same weight is a record there as well", T.gymIndex([G(D(1), "curl_db", [10, 10, 10], 12), G(D(4), "curl_db", [12, 11, 10], 12)]).records.map(r => [r.exId, r.day, r.kg, r.reps, r.by]),
+    [["curl_db", "2026-12-04", 12, 12, "reps"]]);
   const mixed = curls.concat([GH(D(15), "pullup_std", [8], 0), GH(D(17), "pullup_std", [9], 0)]);
   eq("bodyweight work done at home makes the gym's records, as everywhere", [T.gymIndex(mixed).records.map(r => [r.exId, r.day]), Object.keys(T.gymIndex(mixed, "home").byEx)],
     [[["pullup_std", "2026-12-17"]], ["curl_db"]]);

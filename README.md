@@ -121,10 +121,11 @@ Four tabs along the bottom, with **＋ Log** in the middle of them:
   which you can change.
 - **Records.** When a set beats everything you did before in that exercise,
   Milo says so as you tick it and marks it with a 🏆. With weights a record is
-  *a heavier weight than ever, in a proper set*: no more than two reps short
-  of the bottom of the exercise's range (at least 6 for an 8–12 exercise), so
-  a heavy single doesn't count, and more reps at the same weight isn't one
-  either. While you log, the sheet says what there is to beat. Without
+  *a heavier weight than ever, in a proper set* (no more than two reps short
+  of the bottom of the exercise's range: at least 6 for an 8–12 exercise, so
+  a heavy single doesn't count), *or more reps at your heaviest weight*: one
+  rule, at the gym and at home. While you log, the sheet says what there is
+  to beat ("10 × 42.5 kg: one more rep, or more weight"). Without
   weight it is more reps in one set than ever, or — for a hold — reaching the
   next 5 seconds. Warm-ups never count, and the first day of an exercise only
   sets the mark to beat. Records are worked out from the log every time and

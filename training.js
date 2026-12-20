@@ -27,9 +27,10 @@
    pull the gym numbers down. Bodyweight work (push-ups, pull-ups, dips,
    holds) counts the same wherever it was done. Hard sets, workouts,
    streaks and the plan's rotation count everything. At home the records
-   of those sessions with weights are home bests (more reps at the
-   heaviest weight is one too), a weekly goal (goalWeek) counts days,
-   reps or kilos, and the week in review has a home part.
+   of those sessions with weights are home bests (the same rule as the
+   gym's: heavier, or more reps at the heaviest weight), a weekly goal
+   (goalWeek) counts days, reps or kilos, and the week in review has a
+   home part.
 
    Pure functions over plain values: no DOM, no storage, and no
    clock — whoever needs "this week" passes the time in — so
@@ -1645,8 +1646,10 @@ var TRAINING = (function () {
          no help at all is in whatever the reps (the hardest there is). An
          external weight logged as 0 kg is out: there is nothing to compare.
          The day's hardest such set (heavier; assisted: less help) is a
-         record when it is harder than the mark. More reps at the same
-         weight is not: that would be a record nearly every session.
+         record when it is harder than the mark, or as hard with more reps:
+         one more rep at your heaviest counts. (One rule since milo-v37, at
+         the gym and at home; before, more reps at the same weight was a
+         record only at home, where a light dumbbell stops the weight.)
 
        the REPS mark (bodyweight-only and timed exercises; added weight and
        assisted sets done with no weight on)
@@ -1702,8 +1705,7 @@ var TRAINING = (function () {
   // except the home ones of exercises kept apart (homeApart): bodyweight
   // work done at home is in it, a light dumbbell at home isn't. The home
   // one holds just those home sessions with weights: their own records
-  // (home bests: there more reps at the heaviest weight is one too, see
-  // walkExercise), marks and charts.
+  // (home bests, by the same rule: see walkExercise), marks and charts.
   // The indexes gymIndex() itself made: nothing else is taken for one.
   var MADE = new WeakSet();
   function gymIndex(log, at) {
@@ -1728,7 +1730,7 @@ var TRAINING = (function () {
     Object.keys(buckets).forEach(function (exId) {
       var b = buckets[exId];
       if (!b.sorted) b.list.sort(function (x, y) { return (x.t - y.t) || cmpStr(x.e.id, y.e.id); });
-      var rec = walkExercise(exRec(exId), b.list, where === "home");
+      var rec = walkExercise(exRec(exId), b.list);
       if (!rec.days.length) return;
       byEx[exId] = rec;
       rec.records.forEach(function (r) { all.push(r); byEntry[r.id] = r; });
@@ -1746,11 +1748,10 @@ var TRAINING = (function () {
   }
 
   // One exercise's entries (in time order) as days, marks and records.
-  // home: the home index's walk. There the dumbbell stops at its heaviest
-  // and progress is reps at it, so more reps at the heaviest weight done
-  // at home is a record too (a home best): heavier, or more reps at the
-  // heaviest. The first session at home sets the mark, as anywhere.
-  function walkExercise(ex, list, home) {
+  // A record (at home: a home best) is a heavier weight in a set that
+  // counts, or more reps at the heaviest weight; without weight, more reps
+  // than ever. The first session sets the mark, at the gym and at home.
+  function walkExercise(ex, list) {
     var mode = weightMode(ex), added = mode === "load" && ex.load === "added";
     var days = [], records = [];
     var w = null, r = null, bar = null, cur = null;
@@ -1764,7 +1765,7 @@ var TRAINING = (function () {
     var close = function () {
       var sets = cur.sets;
       if (!sets.length) return;                      // warm-ups only: not a session
-      var top = null, e1 = null, bestW = null, bestR = null, most = 0, rec = null;
+      var top = null, e1 = null, bestW = null, bestR = null, most = 0, rec = null, more = null;
       sets.forEach(function (s) {
         if (!top || (mode === "reps" ? s.reps > top.reps : (harder(s.kg, top.kg) || (s.kg === top.kg && s.reps > top.reps)))) top = s;
         if (mode === "reps") {
@@ -1784,7 +1785,7 @@ var TRAINING = (function () {
       });
       if (bestW) {
         if (w && harder(bestW.kg, w.kg)) rec = { set: bestW, by: bestW.kg > 0 ? "kg" : "reps" };
-        else if (home && w && bestW.kg === w.kg && bestW.reps > w.reps) rec = { set: bestW, by: "reps" };
+        else if (w && bestW.kg === w.kg && bestW.reps > w.reps) more = { set: bestW, by: "reps" };
         if (!w || harder(bestW.kg, w.kg) || (bestW.kg === w.kg && bestW.reps > w.reps)) w = mark(bestW);
       }
       if (bestR) {
@@ -1792,6 +1793,9 @@ var TRAINING = (function () {
         if (beats && !rec) rec = { set: bestR, by: "reps" };
         if (!r || bestR.reps > r.reps) r = mark(bestR);
       }
+      // One record a day: a heavier weight first, then more reps than ever
+      // without weight, then more reps at the heaviest weight.
+      if (!rec && more) rec = more;
       if (most > 0 && (bar === null || most > bar)) bar = most;
       var out = null;
       if (rec) {

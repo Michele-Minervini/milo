@@ -4096,20 +4096,14 @@
     return null;
   }
 
-  // What a set has to beat for a record, in words: "42.5 kg, in a set of 6
-  // reps or more", "16 reps", "44 sec". mark: TRAINING.standing().show. With
-  // weight on only the weight counts (more reps at it is no record), so the
-  // reps of the set that holds the mark are left out.
+  // What a set has to beat for a record (at home: a home best), in words:
+  // "10 × 42.5 kg: one more rep, or more weight (6+ reps)", "16 reps",
+  // "44 sec". mark: TRAINING.standing().show (at home: .w of the home index).
   function toBeatText(ex, mark) {
     if (!(hasKg(ex) && mark.kg > 0)) return oneSet(ex, 0, mark.reps);
     var floor = TRAINING.recordFloor(ex.id);
-    return fmtW(mark.kg) + (ex.load === "assist" ? " kg of help" : (ex.load === "added" ? " kg added" : " kg")) +
-      (floor > 1 ? ", in a set of " + floor + " reps or more" : "");
-  }
-  // At home more reps at the heaviest weight is a best too: "23 reps at
-  // 10 kg, or more weight". mark: the home index's weight mark.
-  function homeToBeatText(ex, mark) {
-    return (mark.reps + 1) + " reps at " + fmtW(mark.kg) + " kg, or more weight";
+    return oneSet(ex, mark.kg, mark.reps) + ": one more rep, or " + (ex.load === "assist" ? "less help" : "more weight") +
+      (floor > 1 ? " (" + floor + "+ reps)" : "");
   }
   // The gym sheet's line under "Last time": what there is to beat (as it
   // stood before the sheet's day), or — once a ticked set of that day has
@@ -4124,7 +4118,7 @@
           esc(oneSet(ex, hr.kg, hr.reps)) + "</p>";
       }
       var hm = TRAINING.standing(homeIdx(), d.exId, dateFromKey(d.date)).w;
-      return hm && hm.kg > 0 ? '<p class="glast grec"><b>To beat at home</b> &middot; ' + esc(homeToBeatText(ex, hm)) + "</p>" : "";
+      return hm && hm.kg > 0 ? '<p class="glast grec"><b>To beat at home</b> &middot; ' + esc(toBeatText(ex, hm)) + "</p>" : "";
     }
     var dayRec = dayRecord(d.exId, d.date);
     if (dayRec) {
@@ -5390,9 +5384,9 @@
     var floor = TRAINING.recordFloor(ex.id), n = floor + (floor === 1 ? " rep" : " reps");
     if (ex.timed) return "A record is a set that reaches the next " + TRAINING.TIMED_STEP + " seconds: 45, 50, 55…";
     if (!floor) return "A record is more reps in one set than ever before.";
-    if (ex.load === "assist") return "A record is less help than ever before, in a set of at least " + n + ".";
-    if (ex.load === "added") return "A record is more added weight than ever before, in a set of at least " + n + ". With no weight on, it is more reps in one set than ever.";
-    return "A record is a heavier weight than ever before, in a set of at least " + n + ". More reps at the same weight isn’t one: the chart shows those.";
+    if (ex.load === "assist") return "A record is less help than ever before, in a set of at least " + n + ", or more reps with the least help you have used.";
+    if (ex.load === "added") return "A record is more added weight than ever before, in a set of at least " + n + ", or more reps at your heaviest. With no weight on, it is more reps in one set than ever.";
+    return "A record is a heavier weight than ever before, in a set of at least " + n + ", or more reps at your heaviest weight.";
   }
 
   function exercisePaneHTML(exId) {
