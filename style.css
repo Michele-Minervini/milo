@@ -1606,8 +1606,6 @@ button.gnudge .chev { color: var(--muted); font-size: 1rem; }
 .wc-body .wn-text { margin: 0 0 8px; line-height: 1.4; }
 .wc-btns { display: flex; gap: 8px; flex-wrap: wrap; }
 .nc-x { width: 40px; height: 40px; flex: none; color: var(--muted); font-size: 1rem; border-radius: 10px; }
-.nc-list { margin: 6px 0 4px; padding-left: 18px; display: grid; gap: 5px; font-size: 0.88rem; color: var(--ink-2); line-height: 1.45; }
-.nc-list b { color: var(--ink); }
 
 .wk-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
 .wk-head .today-title { margin: 0; line-height: 1.3; }
@@ -1905,13 +1903,11 @@ body.pill-on #sheet .sheet-body { padding-bottom: calc(24px + env(safe-area-inse
 .logpick .librow { padding: 8px 12px; }
 .logpick h4 { margin: 16px 0 6px; }
 .logpick h4:first-child { margin-top: 2px; }
-.whatsnew .nc-list { margin-bottom: 0; }
 
 /* Settings: sync line, weekly targets */
 .syncline { display: flex; align-items: center; gap: 10px; }
 .volrow { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 8px; }
 .vlab { font-size: 0.9rem; font-weight: 650; }
-.stepbtn[aria-disabled="true"] { color: var(--muted); opacity: 0.45; cursor: default; }
 
 /* ---------- Touch sizes: every control at least 40 px, inputs 16 px ---------- */
 .infobtn { width: 40px; height: 40px; margin: -10px -4px; }

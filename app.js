@@ -47,7 +47,6 @@
 
   // The pure data code lives in model.js, where tests/ can run it; these are
   // local names for it so the rest of this file reads as before.
-  var KNOWN_IDS = MODEL.KNOWN_IDS, DEFAULT_REST = MODEL.DEFAULT_REST;
   var nowMs = MODEL.nowMs, pad2 = MODEL.pad2, dateStr = MODEL.dateStr, dateFromKey = MODEL.dateFromKey;
   var startOfDay = MODEL.startOfDay, addDays = MODEL.addDays, dayDelta = MODEL.dayDelta, genId = MODEL.genId;
   var defaultState = MODEL.defaultState, sanitizeState = MODEL.sanitizeState;
@@ -1008,7 +1007,6 @@
     radar.paint(currentRadarVals());
   }
 
-  function paintRadar() { if (radar) radar.paint(); }
   function animateRadar() { if (radar) radar.animateTo(currentRadarVals()); }
   // Data arrived from elsewhere: show it from the next paint on, without
   // animating towards it.
@@ -1421,7 +1419,7 @@
   // with "1 of 3 sets done" in front once it is started.
   function planLine(ex, it) {
     var sg = gymSuggestion(it.exId, null);
-    var kg = sg && hasKg(ex) && sg.kg > 0 ? " · " + fmtW(sg.kg) + (ex.load === "assist" ? " kg assist" : (ex.load === "added" ? " kg added" : " kg")) : "";
+    var kg = sg && hasKg(ex) && sg.kg > 0 ? " · " + fmtKg(sg.kg) + (ex.load === "assist" ? " kg assist" : (ex.load === "added" ? " kg added" : " kg")) : "";
     // At home at the dumbbell's heaviest the reps go past the range: those.
     var reps = rangeText(ex);
     if (sg && (sg.kind === "capped" || sg.kind === "more" || sg.kind === "light") && sg.targets && sg.targets.length) {
@@ -2081,7 +2079,7 @@
   function trendAmount(kind, v) {
     if (kind === "secs") return v + " sec";
     if (kind === "reps") return v + (v === 1 ? " rep" : " reps");
-    return fmtW(v) + " kg";
+    return fmtKg(v) + " kg";
   }
 
   // A main lift's chart, up to the end of the week.
@@ -2103,7 +2101,7 @@
     return '<p class="rv-lift"><b>' + esc(ex.name) + "</b> &middot; " + esc(title) + "</p>" +
       '<div class="lc" style="--area:' + groupColorVar(l.group) + '">' + lineChartSVG(points, {
         scale: TRAINING.chartScale(lo, hi, weight ? Math.max(4, 0.15 * hi) : 4),
-        left: dayMon(a.ts), right: dayMon(b.ts), end: weight ? fmtW(num(b.value)) : String(b.value), h: 124,
+        left: dayMon(a.ts), right: dayMon(b.ts), end: weight ? fmtKg(num(b.value)) : String(b.value), h: 124,
         aria: ex.name + ", " + title + ", last " + pts.length + " sessions: from " + amount(a.value) + " to " + amount(b.value) + "."
       }) + "</div>";
   }
@@ -2675,7 +2673,7 @@
     ].map(function (z) {
       return '<div class="stdrow"><span class="lb">' + z[0] + "</span><span>" + z[1] + "</span></div>";
     }).join("");
-    return sheetHead({ title: "How the week is counted", sub: "This week &middot; " + esc(TRAINING.weekLabel(nowMs())), back: true, backLabel: "Home" }) +
+    return sheetHead({ title: "How the week is counted", sub: "This week &middot; " + esc(TRAINING.weekLabel(nowMs())) }) +
       '<div class="sheet-body volinfo">' +
       "<h4>Hard sets</h4>" +
       "<p>A hard set is a working set you finish close to your limit &mdash; two or three more reps at most. Warm-ups and easy sets don&#8217;t count: " +
@@ -2764,7 +2762,7 @@
   // group to start ticked (opened from that group's sheet).
   function openQuick(id, group) {
     var e = null;
-    if (id) state.log.forEach(function (x) { if (x.id === id && x.kind === "quick") e = x; });
+    if (id) { e = entryById(id); if (e && e.kind !== "quick") e = null; }
     if (id && !e) return;
     var k = quickDays();
     var date = e ? dateStr(e.ts) : k.today;
@@ -2824,9 +2822,7 @@
 
     return sheetHead({
       title: editing ? "Edit quick gym log" : "Quick gym log",
-      sub: esc(dayHead(quickTs(d.date))),
-      back: true,
-      backLabel: "Cancel"
+      sub: esc(dayHead(quickTs(d.date)))
     }) +
       '<div class="sheet-body quickpane" style="--area:var(--accent)">' +
       "<h4>Day</h4>" +
@@ -2984,8 +2980,7 @@
     var note = String(d.note || "").slice(0, 280);
     var msg;
     if (d.editId) {
-      var target = null;
-      state.log.forEach(function (x) { if (x.id === d.editId) target = x; });
+      var target = entryById(d.editId);
       if (!target) {
         quickDraft = null; refresh(); leaveForm();
         toast("Not saved — that quick gym log was deleted meanwhile");
@@ -3747,7 +3742,7 @@
       "<h4>Skills count for the plan</h4><p>A Skills session now counts as training that day of the plan.</p>" +
       "<h4>6 days, in a new order</h4><p>Shoulders, chest, back, arms, legs, abs.</p>" +
       "<h4>Your own times for the abs circuit</h4><p>Each of the six is done for a set time: 40 seconds, 20 a side, until you change it. In the exercise, <b>Seconds per set</b> has &#8722; and &#43;; " +
-      "<b>All the circuit&#8217;s times and its rest</b> shows the six together, with the rest between sets. A time stays as you set it: Milo no longer adds 5 seconds by itself.</p>" +
+      "<b>The circuit</b> shows them together, with the rest between sets. A time stays as you set it: Milo no longer adds 5 seconds by itself.</p>" +
       "<h4>A countdown for timed sets</h4><p>An exercise logged in seconds now has a <b>&#9654;</b> on each set: 5 seconds to get ready, then the countdown, once for each side where that applies. " +
       "At zero the set is ticked and the rest starts. With <b>Hands-free</b> on (it is, until you untick it in the exercise) Milo carries on by itself after each rest: " +
       "round the six abs exercises as a circuit, or the next set of any other timed exercise. <b>Pause</b> and <b>Stop</b> are always there. " +
@@ -3980,7 +3975,6 @@
   var recToastUntil = 0;      // while a "New record" toast is up
   var twinNews = "";          // a ladder standard the last gym save met (applyTwinStandards)
   var gymDraft = null;      // the top gym view's draft: { exId, entryId, date, pick, rows: [{ kg, reps, done, savedKg, savedReps }], note, dirty, shown }
-  var LOAD_UNIT = { ext: "kg", added: "kg added", assist: "kg assist" };
 
   function exName(exId) {
     var ex = TRAINING.exercise(exId);
@@ -3993,7 +3987,6 @@
   function rangeText(ex) { return ex.lo === ex.hi ? String(ex.lo) : ex.lo + "–" + ex.hi; }
   // A timed exercise done for a set time: its range is one number.
   function fixedTime(ex) { return !!ex && !!ex.timed && ex.lo === ex.hi; }
-  function fmtW(x) { return fmtKg(x); }
 
   // "Chest · helps arms, shoulders · dumbbells · kg per hand"
   function exSubline(ex) {
@@ -4014,8 +4007,8 @@
     if (!hasKg(ex) || kg.every(function (w) { return !w; })) return sets.join(", ") + " " + unit;
     var one = kg.every(function (w) { return w === kg[0]; });
     var suffix = ex && ex.load === "assist" ? " kg assist" : (ex && ex.load === "added" ? " kg added" : " kg");
-    if (one) return sets.join(", ") + (ex && ex.timed ? " sec" : "") + " × " + fmtW(kg[0]) + suffix;
-    return sets.map(function (r, i) { return r + " × " + fmtW(kg[i]); }).join(", ") + suffix;
+    if (one) return sets.join(", ") + (ex && ex.timed ? " sec" : "") + " × " + fmtKg(kg[0]) + suffix;
+    return sets.map(function (r, i) { return r + " × " + fmtKg(kg[i]); }).join(", ") + suffix;
   }
   // One set, written like every other set here: "5 × 43.25 kg", "6 × 2.5 kg
   // added", "16 reps", "1 rep", "45 sec". For records and a group's exercise.
@@ -4156,10 +4149,6 @@
   function readGymDrafts() {
     var today = quickDays().today, box = null;
     try { box = JSON.parse(localStorage.getItem(GYM_DRAFT_KEY) || "null"); } catch (e) { box = null; }
-    if (box && box.exId && !box.byEx) {               // the first release's single slot
-      var one = {}; one[box.exId] = { entryId: box.entryId, rows: box.rows, note: box.note };
-      box = { date: box.date, byEx: one };
-    }
     if (!box || typeof box !== "object" || box.date !== today || !box.byEx || typeof box.byEx !== "object") box = { date: today, byEx: {} };
     return box;
   }
@@ -4274,7 +4263,7 @@
     var plan = null;
     try { plan = TRAINING.planRows(exId, state.log, nowMs(), { exclude: excludeId, at: at || placeNow(exId), cap: homeKg() }); } catch (e) { plan = null; }
     return (plan || []).map(function (p) {
-      return { kg: hasKg(ex) ? String(fmtW(p.kg || 0)) : "", reps: "", done: false, warm: !!p.warm, hint: p.reps };
+      return { kg: hasKg(ex) ? String(fmtKg(p.kg || 0)) : "", reps: "", done: false, warm: !!p.warm, hint: p.reps };
     });
   }
 
@@ -4285,14 +4274,14 @@
     if (!rows.length) {
       var sg = gymSuggestion(exId, null, at);
       var n = sg && sg.sets ? sg.sets : 3;
-      var kg = sg && sg.kg ? String(fmtW(sg.kg)) : "";
+      var kg = sg && sg.kg ? String(fmtKg(sg.kg)) : "";
       for (var i = 0; i < n; i++) rows.push({ kg: hasKg(ex) ? kg : "", reps: "", done: false, warm: false });
     }
     return rows;
   }
 
   function doneRow(ex, kg, reps, warm) {
-    var k = hasKg(ex) ? String(fmtW(kg || 0)) : "", r = String(reps);
+    var k = hasKg(ex) ? String(fmtKg(kg || 0)) : "", r = String(reps);
     return { kg: k, reps: r, done: true, warm: !!warm, savedKg: k, savedReps: r, savedWarm: !!warm };
   }
   // A logged entry as ticked rows. Its warm-up marks, or — for an entry from
@@ -4380,15 +4369,15 @@
     var unit = repUnit(ex), t = sg.targets || [];
     var list = t.length ? t.join(", ") + " " + unit : "";
     var weighted = hasKg(ex) && sg.kg > 0;
-    var kgTxt = weighted ? fmtW(sg.kg) + (ex.load === "assist" ? " kg assist" : (ex.load === "added" ? " kg added" : " kg")) : "";
+    var kgTxt = weighted ? fmtKg(sg.kg) + (ex.load === "assist" ? " kg assist" : (ex.load === "added" ? " kg added" : " kg")) : "";
     // What a "capped" or "light" suggestion was worked out from.
-    var fromSet = sg.from ? fmtW(sg.from.kg) + " kg &#215; " + Math.max.apply(null, [0].concat(sg.from.reps)) : "";
+    var fromSet = sg.from ? fmtKg(sg.from.kg) + " kg &#215; " + Math.max.apply(null, [0].concat(sg.from.reps)) : "";
     var where = sg.fromGym ? " at the gym" : "";
     var text;
     switch (sg.kind) {
       case "first":
         if (ex.timed) text = "First time: " + (sg.sets || 3) + " sets, each as long as you can with good form, up to " + ex.hi + " seconds.";
-        else if (ex.load === "ext" && home && homeKg() > 0) text = "First time at home: pick a weight up to " + fmtW(homeKg()) + " kg that you could lift about " + (ex.hi + 2) + " times, and do " + (sg.sets || 3) + " sets of " + ex.hi + ". At the dumbbell&#8217;s heaviest, add reps instead.";
+        else if (ex.load === "ext" && home && homeKg() > 0) text = "First time at home: pick a weight up to " + fmtKg(homeKg()) + " kg that you could lift about " + (ex.hi + 2) + " times, and do " + (sg.sets || 3) + " sets of " + ex.hi + ". At the dumbbell&#8217;s heaviest, add reps instead.";
         else if (ex.load === "ext") text = "First time: pick a weight you could lift about " + (ex.hi + 2) + " times, and do " + (sg.sets || 3) + " sets of " + ex.hi + ".";
         else if (ex.load === "assist") text = "First time: pick the help that lets you do about " + (ex.hi + 2) + " good reps, and do " + (sg.sets || 3) + " sets of " + ex.hi + ".";
         else text = "First time: " + (sg.sets || 3) + " sets at bodyweight, as many good reps as you can, up to " + ex.hi + ".";
@@ -4407,12 +4396,12 @@
       case "reps": text = "<b>Beat last time:</b> " + list + (weighted ? " at " + kgTxt : "") + "."; break;
       case "harder":
         text = ex.timed ? "Every set at " + ex.hi + " seconds: time for a harder variation, or add weight."
-          : (ex.load === "added" ? "Every set at " + ex.hi + " " + unit + ": add " + fmtW(ex.inc) + " kg next time."
+          : (ex.load === "added" ? "Every set at " + ex.hi + " " + unit + ": add " + fmtKg(ex.inc) + " kg next time."
             : "Every set at " + ex.hi + " " + unit + ": time for a harder variation, or add weight.");
         break;
       // At home, at the heaviest the dumbbell goes.
       case "capped":
-        text = "<b>" + kgTxt + ", more reps:</b> aim for " + list + ", about what your " + fromSet + where + " is worth at " + fmtW(sg.kg) + " kg.";
+        text = "<b>" + kgTxt + ", more reps:</b> aim for " + list + ", about what your " + fromSet + where + " is worth at " + fmtKg(sg.kg) + " kg.";
         break;
       case "more": text = "<b>One more rep a set</b> at " + kgTxt + ": " + list + "."; break;
       case "light":
@@ -4734,7 +4723,7 @@
     var j = 0, ex = TRAINING.exercise(d.exId);
     d.rows.forEach(function (r) {
       if (!r.done) return;
-      r.kg = hasKg(ex) ? String(fmtW(entry.kg[j])) : "";
+      r.kg = hasKg(ex) ? String(fmtKg(entry.kg[j])) : "";
       r.reps = String(entry.sets[j]);
       r.savedKg = r.kg; r.savedReps = r.reps; r.savedWarm = !!r.warm;
       j++;
@@ -4936,7 +4925,7 @@
           readGymInputs(sheet);
           var cur = parseKgInput(r.kg);
           var next = Math.max(0, MODEL.roundKg(cur + Number(b.getAttribute("data-kg")) * inc));
-          r.kg = String(fmtW(next));
+          r.kg = String(fmtKg(next));
           kgIn.value = r.kg;
           if (r.done) { d.dirty = true; commitGym(); paintRec(); } else saveGymDraft();
         });
@@ -5514,7 +5503,7 @@
     return "<h4>" + title + " &middot; last " + pts.length + " sessions</h4>" +
       '<div class="lc">' + lineChartSVG(points, {
         scale: TRAINING.chartScale(lo, hi, weight ? Math.max(4, 0.15 * hi) : (kind === "secs" ? 20 : 4)),
-        left: dm(a.ts), right: dm(b.ts), end: weight ? fmtW(num(b.value)) : String(b.value), aria: aria
+        left: dm(a.ts), right: dm(b.ts), end: weight ? fmtKg(num(b.value)) : String(b.value), aria: aria
       }) + "</div>" +
       '<p class="lc-cap">' + esc(words) + " " + esc(explain) + "</p>" +
       (recN || anyGap ? '<div class="legend lc-legend" aria-hidden="true">' +
@@ -5555,13 +5544,13 @@
     if (st.w && st.w.kg > 0) marks += row(ex.load === "assist" ? "Help to beat" : "Weight to beat", oneSet(ex, st.w.kg, st.w.reps) + " · " + dayYear(st.w.ts));
     if (st.r) marks += row(ex.timed ? "Longest set" : (plain ? "Most reps" : (ex.load === "assist" ? "Most reps, no help" : "Most reps, no weight on")),
       (ex.timed ? st.r.reps + " sec" : String(st.r.reps)) + " · " + dayYear(st.r.ts));
-    if (!marks && best) marks = row("Best set", best.kg ? best.reps + (ex.timed ? " sec" : "") + " × " + fmtW(best.kg) + (ex.load === "assist" ? " kg assist" : (ex.load === "added" ? " kg added" : " kg")) : best.reps + " " + unit);
+    if (!marks && best) marks = row("Best set", best.kg ? best.reps + (ex.timed ? " sec" : "") + " × " + fmtKg(best.kg) + (ex.load === "assist" ? " kg assist" : (ex.load === "added" ? " kg added" : " kg")) : best.reps + " " + unit);
     var bb = TRAINING.bodyBest(gym(), exId, state.log);
-    if (bb) marks += row("Best estimated 1-rep max, body in", fmtW(Math.round(bb.value * 2) / 2) + " kg (" + bodySetText(ex, bb) + ") · " + dayYear(bb.ts));
+    if (bb) marks += row("Best estimated 1-rep max, body in", fmtKg(Math.round(bb.value * 2) / 2) + " kg (" + bodySetText(ex, bb) + ") · " + dayYear(bb.ts));
     var numbers = sessions.length
       ? '<div class="stdtable">' + row("Sessions", String(x ? x.days.length : 0)) + marks +
         (best && best.e1rm && ex.hi <= TRAINING.E1RM_MAX_HI
-          ? row("Best estimated 1-rep max", fmtW(Math.round(best.e1rm * 2) / 2) + " kg (from " + oneSet(ex, best.kg, best.reps) + ")") : "") +
+          ? row("Best estimated 1-rep max", fmtKg(Math.round(best.e1rm * 2) / 2) + " kg (from " + oneSet(ex, best.kg, best.reps) + ")") : "") +
         "</div>"
       : '<p class="empty-line">' + (homeN ? "Not done at the gym yet." : "Not logged yet.") + "</p>";
     if (homeN) {
@@ -5599,11 +5588,11 @@
       "<h4>For this exercise</h4>" +
       (fixedTime(ex)
         ? "<p>Each set is done for " + ex.hi + " sec" + (TRAINING.eachSide(ex.id) ? " a side" : "") + ", and the time stays until you change it. Give it two different numbers and Milo builds the time up from the fewer to the more, 5 seconds a session.</p>"
-        : "<p>The suggestions aim for " + ex.lo + "&#8211;" + ex.hi + " " + unit + " a set" + (hasKg(ex) ? ", and go up " + fmtW(ex.inc) + " kg at a time" : "") + ". Change them if your gym or your body say otherwise." +
+        : "<p>The suggestions aim for " + ex.lo + "&#8211;" + ex.hi + " " + unit + " a set" + (hasKg(ex) ? ", and go up " + fmtKg(ex.inc) + " kg at a time" : "") + ". Change them if your gym or your body say otherwise." +
           (ex.timed ? " Give both the same number and every set is done for exactly that time." : "") + "</p>") +
       stepper("exLo", "Fewest " + unit, ex.lo, 1, 600, 1) +
       stepper("exHi", "Most " + unit, ex.hi, 1, 600, 1) +
-      (hasKg(ex) ? stepper("exInc", "Weight step (kg)", fmtW(ex.inc), 0.25, 50, 0.25) : "") +
+      (hasKg(ex) ? stepper("exInc", "Weight step (kg)", fmtKg(ex.inc), 0.25, 50, 0.25) : "") +
       '<label class="vlab exnotel" for="exNote">Setup note</label>' +
       '<input type="text" id="exNote" class="exnote" maxlength="80" value="' + esc(ex.note || "") + '" placeholder="Seat 4, pin 7, narrow grip&#8230;">' +
       records +
@@ -5655,7 +5644,7 @@
         var inp = $("#" + b.getAttribute("data-ex-step"), sheet);
         var step = Number(inp.getAttribute("data-step")), v = MODEL.parseKg(inp.value);
         v = Math.min(Number(inp.getAttribute("data-max")), Math.max(Number(inp.getAttribute("data-min")), (isFinite(v) ? v : 0) + Number(b.getAttribute("data-dir")) * step));
-        inp.value = String(fmtW(v));
+        inp.value = String(fmtKg(v));
         if (inp.id === "exInc") commitInc(); else commitRange();
         focusIn($("#sheet"), '[data-ex-step="' + b.getAttribute("data-ex-step") + '"][data-dir="' + b.getAttribute("data-dir") + '"]');
       });
@@ -5839,8 +5828,6 @@
   // the right place with nothing stored.
   var sessionCursor = -1;
 
-  function sessionPlan() { return todaysMovements().map(prescribe); }
-
   function sessionAt(plan) {
     if (sessionCursor >= 0 && sessionCursor < plan.length) return sessionCursor;
     for (var i = 0; i < plan.length; i++) if (!plan[i].done) return i;
@@ -5871,8 +5858,7 @@
   }
 
   function openEditSession(id) {
-    var e = null;
-    state.log.forEach(function (x) { if (x.id === id) e = x; });
+    var e = entryById(id);
     if (!e) return;
     if (e.kind === "quick") { openQuick(id); return; }
     if (e.kind === "gym") { openGym(e.exId, id); return; }
@@ -5903,8 +5889,7 @@
 
     // Edit mode: just update the existing entry's numbers/note.
     if (logDraft.editId) {
-      var target = null;
-      state.log.forEach(function (x) { if (x.id === logDraft.editId) target = x; });
+      var target = entryById(logDraft.editId);
       var savedOk = false;
       if (target) {
         target.sets = sets;
@@ -6203,8 +6188,7 @@
     return sheetHead({
       title: a.icon + " " + esc(a.name),
       sub: esc(a.tagline),
-      areaColor: areaColorVar(a),
-      back: false
+      areaColor: areaColorVar(a)
     }) + '<div class="sheet-body" style="--area:' + areaColorVar(a) + '"><div class="ladder">' + rows + "</div>" + varHTML + "</div>";
   }
 
@@ -6228,11 +6212,12 @@
 
     var progressHTML = "";
     if (isCurrent) {
-      var opts = ['<button class="chip' + (st.std === 0 ? " sel" : "") + '" data-std="0">Not yet</button>'];
-      step.standards.forEach(function (s, i) {
-        opts.push('<button class="chip' + (st.std === i + 1 ? " sel" : "") + '" data-std="' + (i + 1) + '">' + esc(s.label) + " &#10003;</button>");
-      });
-      progressHTML = '<h4>Your progress on this step</h4><div class="chips">' + opts.join("") + "</div>";
+      var stdChip = function (v, label) {
+        return '<button class="chip' + (st.std === v ? " sel" : "") + '" type="button" data-std="' + v + '" aria-pressed="' + (st.std === v) + '">' + label + "</button>";
+      };
+      var opts = [stdChip(0, "Not yet")];
+      step.standards.forEach(function (s, i) { opts.push(stdChip(i + 1, esc(s.label) + " &#10003;")); });
+      progressHTML = '<h4 id="stdL">Your progress on this step</h4><div class="chips" role="group" aria-labelledby="stdL">' + opts.join("") + "</div>";
       if (st.std === 3 && n < 10) {
         var next = a.steps[n];
         progressHTML += '<div class="advance"><span><b>' + esc(step.standards[2].label) + " standard met!</b> You're ready for the next step." +
@@ -6268,8 +6253,7 @@
     return sheetHead({
       title: esc(step.name) + (step.master ? ' <span class="tag master" style="--area:' + color + '">MASTER</span>' : ""),
       sub: "Step " + n + " of 10 · " + esc(a.name),
-      areaColor: color,
-      back: true
+      areaColor: color
     }) +
       '<div class="sheet-body"><div class="detail" style="--area:' + color + '">' +
       '<p class="why">' + esc(step.why) + "</p>" +
@@ -6290,13 +6274,14 @@
     var list = variationsFor(areaId, step);
     if (!list.length) return "";
     var sel = logDraft.variant;
-    var chips = '<button class="chip vchip' + (!sel ? " sel" : "") + '" data-variant="">As prescribed</button>' +
-      list.map(function (v) {
-        return '<button class="chip vchip' + (sel === v.name ? " sel" : "") + '" data-variant="' + esc(v.name) + '">' + esc(v.name) + "</button>";
-      }).join("");
+    var vchip = function (name, label) {
+      var on = (sel || "") === name;
+      return '<button class="chip vchip' + (on ? " sel" : "") + '" type="button" data-variant="' + esc(name) + '" aria-pressed="' + on + '">' + label + "</button>";
+    };
+    var chips = vchip("", "As prescribed") + list.map(function (v) { return vchip(v.name, esc(v.name)); }).join("");
     var chosen = variationByName(areaId, sel);
-    return '<h4 class="tight">What did you do?</h4>' +
-      '<div class="chips">' + chips + "</div>" +
+    return '<h4 class="tight" id="variantL">What did you do?</h4>' +
+      '<div class="chips" role="group" aria-labelledby="variantL">' + chips + "</div>" +
       (chosen
         ? '<p class="vnote">' + esc(chosen.why) + (chosen.effort === "easier"
             ? " <strong>Practice work — this won&#8217;t award a standard.</strong>" : "") + "</p>"
@@ -6338,9 +6323,7 @@
     return sheetHead({
       title: (editing ? "Edit &middot; " : "Log &middot; ") + esc(step.name),
       sub: "Step " + n + " of 10 &middot; " + esc(a.name),
-      areaColor: color,
-      back: true,
-      backLabel: "Cancel"
+      areaColor: color
     }) +
       '<div class="sheet-body logpane" style="--area:' + color + '">' +
       notCurrentNote +
@@ -6360,9 +6343,9 @@
   /* ---------- Guided session ---------- */
 
   function sessionPaneHTML() {
-    var plan = sessionPlan();
+    var plan = todaysPlan();
     if (!plan.length) {
-      return sheetHead({ title: "Session", sub: "", back: true, backLabel: "Home" }) +
+      return sheetHead({ title: "Session", sub: "" }) +
         '<div class="sheet-body"><p class="empty">No routine set up yet.<br>Choose how many days a week you train in Settings.</p></div>';
     }
     var i = sessionAt(plan);
@@ -6389,7 +6372,7 @@
     return sheetHead({
       title: esc(p.stepObj.name),
       sub: p.area.icon + " " + esc(p.area.name) + " &middot; Step " + p.step + " of 10",
-      areaColor: color, back: true, backLabel: "Home"
+      areaColor: color
     }) +
       '<div class="sheet-body session" style="--area:' + color + '">' +
       '<div class="sdots">' + dots + '<span class="scount">' + (i + 1) + " of " + plan.length + "</span></div>" +
@@ -6491,9 +6474,9 @@
       "<h4>Your dumbbell</h4>" +
       '<div class="volrow"><span class="vlab" id="homeKgL">Goes up to (kg)</span>' +
       '<span class="stepper"><button type="button" class="stepbtn" data-homekg="-1" aria-label="' + HOME_KG_STEP + ' kg less"' + (kg <= 0 ? ' aria-disabled="true"' : "") + ">&#8722;</button>" +
-      '<input class="stepval" type="text" inputmode="decimal" id="homeKg" value="' + esc(String(fmtW(kg))) + '" aria-labelledby="homeKgL">' +
+      '<input class="stepval" type="text" inputmode="decimal" id="homeKg" value="' + esc(String(fmtKg(kg))) + '" aria-labelledby="homeKgL">' +
       '<button type="button" class="stepbtn" data-homekg="1" aria-label="' + HOME_KG_STEP + ' kg more"' + (kg >= MODEL.MAX_HOME_KG ? ' aria-disabled="true"' : "") + ">&#43;</button></span></div>" +
-      '<p class="hint" id="homeKgHint">' + (kg > 0 ? "Suggestions at home go up to " + esc(fmtW(kg)) + " kg, then more reps." : "0: no dumbbell. The plan lists bodyweight exercises only.") +
+      '<p class="hint" id="homeKgHint">' + (kg > 0 ? "Suggestions at home go up to " + esc(fmtKg(kg)) + " kg, then more reps." : "0: no dumbbell. The plan lists bodyweight exercises only.") +
       " Kept with your data, so every device you sync has it.</p>" +
       (on
         ? "<h4>Back to the gym</h4><p>Your gym exercises come back where you left them, with your last gym numbers.</p>" +
@@ -6607,7 +6590,7 @@
     var gp = gymPlan();
     if (gp) return planWeekPaneHTML(gp);
     if (!routineOn()) {
-      return sheetHead({ title: "&#128198; Week plan", sub: "", back: true, backLabel: "Home" }) +
+      return sheetHead({ title: "&#128198; Week plan", sub: "" }) +
         '<div class="sheet-body"><p class="empty">No plan set up yet.<br>Pick a gym split or a skills routine in Settings and it appears here.</p></div>';
     }
     var sessions = routineSessions();
@@ -6645,7 +6628,7 @@
         "</div>";
     }).join("");
 
-    return sheetHead({ title: "&#128198; Week plan", sub: "", back: true, backLabel: "Home" }) +
+    return sheetHead({ title: "&#128198; Week plan", sub: "" }) +
       '<div class="sheet-body week">' +
       "<p>Your " + sessions.length + "-day rotation. It advances when you finish a session, so rest days are yours to take whenever you like.</p>" +
       '<div class="wkdays">' + days + "</div>" +
@@ -6973,7 +6956,7 @@
       (loadFailed ? '<p class="warn"><strong>The data on this device couldn&#8217;t be read</strong>, so the app started empty. Nothing has been overwritten yet — restore a backup file before logging anything new.</p>' : "") +
       (space && space.over ? SYNC_FULL_HTML : "");
 
-    return sheetHead({ title: "&#9881;&#65039; Settings", sub: "", back: false }) +
+    return sheetHead({ title: "&#9881;&#65039; Settings", sub: "" }) +
       '<div class="sheet-body settings">' +
       warnings +
       '<h4 id="planSection">Weekly plan</h4>' +
@@ -6989,7 +6972,7 @@
           var on = (m === "home") === homeMode();
           return '<button class="chip' + (on ? " sel" : "") + '" type="button" data-setmode="' + m + '" aria-pressed="' + on + '">' + (m === "home" ? "&#127968; Home" : "Gym") + "</button>";
         }).join("") + "</div>" +
-        (homeMode() ? '<p class="hint">At home with ' + (homeKg() > 0 ? "a dumbbell up to " + esc(fmtW(homeKg())) + " kg" : "no dumbbell") +
+        (homeMode() ? '<p class="hint">At home with ' + (homeKg() > 0 ? "a dumbbell up to " + esc(fmtKg(homeKg())) + " kg" : "no dumbbell") +
           '. <button class="linkbtn inl" id="homeOpenBtn" type="button">Change</button></p>' : "") : "") +
       '<div class="chips planoff">' + planChip("off", "No plan") + "</div>" +
       // The skills routine, the other kind of plan, is with the ladders.
@@ -7185,8 +7168,7 @@
   /* ---------- Sheet chrome + wiring ---------- */
 
   // A sheet opened from another sheet gets "‹ <that sheet's name>" to go
-  // back to it; ✕ always closes everything. (o.back / o.backLabel are no
-  // longer needed: the stack decides.)
+  // back to it; ✕ always closes everything.
   function sheetHead(o) {
     var prev = uiStack.length > 1 ? uiStack[uiStack.length - 2] : null;
     return '<div class="sheet-head"' + (o.areaColor ? ' style="--area:' + o.areaColor + '"' : "") + ">" +
@@ -7214,7 +7196,7 @@
       var a = AREAS[view.a];
       var logB = $("#logBtn", sheet);
       if (logB) logB.addEventListener("click", function () { openLog(view.a, view.s); });
-      sheet.querySelectorAll(".chip").forEach(function (c) {
+      sheet.querySelectorAll("[data-std]").forEach(function (c) {
         c.addEventListener("click", function () {
           state.areas[a.id].std = Number(c.getAttribute("data-std"));
           touchArea(a.id);
@@ -7270,6 +7252,7 @@
           readLogInputs();   // keep anything already typed
           logDraft.variant = b.getAttribute("data-variant") || "";
           renderSheet();
+          focusIn($("#sheet"), ".vchip.sel");
         });
       });
       var saveBtn = $("#saveLog", sheet);
@@ -7287,7 +7270,7 @@
     }
 
     if (view.t === "session") {
-      var plan = sessionPlan();
+      var plan = todaysPlan();
       var si = sessionAt(plan);
       var cur = si >= 0 ? plan[si] : null;
 
