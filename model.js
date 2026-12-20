@@ -892,6 +892,7 @@ var MODEL = (function () {
     sanitizeLogEntry: sanitizeLogEntry,
     sanitizeHomeKg: sanitizeHomeKg,
     sanitizeHomeGoal: sanitizeHomeGoal,
+    GOAL_MAX: GOAL_MAX,
     sortLog: sortLog,
     weighInWrite: weighInWrite,
     sanitizeExercise: sanitizeExercise,

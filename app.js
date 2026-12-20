@@ -274,6 +274,8 @@
       ? "Not saved — this device needs the newer version of the app first (see the top of the page)"
       : "Saved in this tab only — storage is full or blocked";
   }
+  // A success message only when the change was saved; else why it wasn't.
+  function toastSaved(ok, msg) { toast(ok ? msg : notSavedMsg()); }
 
   // A deliberate "replace everything" (restore-replace, reset). Other open tabs
   // normally MERGE what this tab saves — which would put back everything just
@@ -1585,7 +1587,9 @@
 
   // The goal sheet: one goal a week, of three kinds. goalDraft holds what is
   // being chosen until Save.
-  var GOAL_STEP = { days: 1, reps: 10, kg: 500 }, GOAL_MIN = { days: 1, reps: 10, kg: 500 }, GOAL_TOP = { days: 7, reps: 10000, kg: 1000000 };
+  // −/＋ move to the next round number (10 reps, 500 kg), down to 1 — what
+  // can be typed — and up to the model's top.
+  var GOAL_STEP = { days: 1, reps: 10, kg: 500 }, GOAL_TOP = MODEL.GOAL_MAX;
   var goalDraft = null;
   function goalDefault(k) {
     if (k === "days") return { k: "days", n: 4, ex: null };
@@ -1648,7 +1652,7 @@
       chip("days", "Training days") + chip("reps", "Reps of one exercise") + chip("kg", "Kilos moved") + "</div>" +
       '<p class="hint">' + what + "</p>" + exSel +
       '<div class="volrow"><span class="vlab" id="goalNL">' + label + "</span>" +
-      '<span class="stepper"><button type="button" class="stepbtn" data-goaln="-1" aria-label="' + GOAL_STEP[d.k] + ' less"' + (d.n <= GOAL_MIN[d.k] ? ' aria-disabled="true"' : "") + ">&#8722;</button>" +
+      '<span class="stepper"><button type="button" class="stepbtn" data-goaln="-1" aria-label="' + GOAL_STEP[d.k] + ' less"' + (d.n <= 1 ? ' aria-disabled="true"' : "") + ">&#8722;</button>" +
       '<input class="stepval" type="text" inputmode="numeric" id="goalN" value="' + esc(String(d.n)) + '" aria-labelledby="goalNL">' +
       '<button type="button" class="stepbtn" data-goaln="1" aria-label="' + GOAL_STEP[d.k] + ' more"' + (d.n >= GOAL_TOP[d.k] ? ' aria-disabled="true"' : "") + ">&#43;</button></span></div>" +
       '<p class="hint" id="goalSoFar" aria-live="polite">' + esc(goalSoFar(d)) + "</p>" +
@@ -1673,7 +1677,7 @@
       b.addEventListener("click", function () {
         var dir = Number(b.getAttribute("data-goaln")), st = GOAL_STEP[d.k];
         var next = dir > 0 ? Math.floor(d.n / st + 1e-9) * st + st : Math.ceil(d.n / st - 1e-9) * st - st;
-        d.n = Math.max(GOAL_MIN[d.k], Math.min(GOAL_TOP[d.k], next));
+        d.n = Math.max(1, Math.min(GOAL_TOP[d.k], next));
         renderSheet();
         focusIn($("#sheet"), '[data-goaln="' + dir + '"]');
       });
@@ -1863,6 +1867,13 @@
       '<ul class="tr-list" aria-label="Hard sets this week, by muscle group">' + rows + "</ul>" + TB_LEGEND + "</div>";
   }
 
+  // A skills routine's next day (Today's "Next session", "Skip", and the
+  // guided session's end). True when it was saved.
+  function nextSession() {
+    setPref("sessionIndex", (state.routine.sessionIndex + 1) % routineSessions().length);
+    return saveState();
+  }
+
   function wireToday(host) {
     host.querySelectorAll(".td-move[data-area]").forEach(function (b) {
       b.addEventListener("click", function () { openCurrentStep(Number(b.getAttribute("data-area"))); });
@@ -1872,20 +1883,19 @@
     });
     var ns = $("#nextSessionBtn", host);
     if (ns) ns.addEventListener("click", function () {
-      setPref("sessionIndex", (state.routine.sessionIndex + 1) % routineSessions().length);
-      saveState();
+      var ok = nextSession();
       renderToday();
-      toast("Next session ready");
+      toastSaved(ok, "Next session ready");
     });
     var skip = $("#skipSessionBtn", host);
     if (skip) skip.addEventListener("click", function () {
       var was = state.routine.sessionIndex;
-      setPref("sessionIndex", (was + 1) % routineSessions().length);
-      saveState();
+      var ok = nextSession();
       renderToday();
+      if (!ok) { toast(notSavedMsg()); return; }
       var undo = toastAction("Next session ready", "Undo", function () {
         setPref("sessionIndex", was);
-        saveState();
+        toastSaved(saveState(), "Back to that session");
         renderToday();
       });
       try { undo.focus({ preventScroll: true }); } catch (e) { /* ignore */ }
@@ -2067,6 +2077,13 @@
       '<p class="lc-cap">Each group from 100: the exercises you repeated, each against its own last session (estimated 1-rep max for weights, reps for the rest), over the last ' + TRAINING.REVIEW_WEEKS + " weeks.</p>";
   }
 
+  // A trend's value in words: "62.5 kg", "45 sec", "1 rep", "12 reps".
+  function trendAmount(kind, v) {
+    if (kind === "secs") return v + " sec";
+    if (kind === "reps") return v + (v === 1 ? " rep" : " reps");
+    return fmtW(v) + " kg";
+  }
+
   // A main lift's chart, up to the end of the week.
   function reportLiftHTML(r, l) {
     var ex = TRAINING.exercise(l.exId);
@@ -2075,7 +2092,7 @@
     if (pts.length < 2) return "";
     var est = tr.kind === "e1rm" || tr.kind === "body", weight = tr.kind !== "reps" && tr.kind !== "secs";
     var num = function (v) { return est ? Math.round(v * 2) / 2 : v; };
-    var amount = function (v) { return weight ? fmtW(num(v)) + " kg" : (tr.kind === "secs" ? v + " sec" : v + " reps"); };
+    var amount = function (v) { return trendAmount(tr.kind, num(v)); };
     var lo = Infinity, hi = -Infinity;
     var points = pts.map(function (p, i) {
       lo = Math.min(lo, p.value); hi = Math.max(hi, p.value);
@@ -4748,6 +4765,37 @@
     return ok;
   }
 
+  // A saved session moved to another day by a day chip or the date box: it
+  // is saved there at once, like every change on this sheet, and the toast
+  // offers to put it back where it was.
+  function moveGymEntry(wasDate) {
+    var id = gymDraft.entryId, e = entryById(id), wasTs = e ? e.ts : 0;
+    // (No undo for an entry deleted elsewhere meanwhile: commitGym saved it anew.)
+    if (!commitGym() || !gymDraft.entryId || !wasTs) return;
+    toastAction("Moved to " + dayHead(quickTs(gymDraft.date)), "Undo", function () {
+      var cur = entryById(id);
+      if (!cur) return;
+      var back = MODEL.sanitizeLogEntry(Object.assign({}, cur, { ts: wasTs }));
+      if (!back) return;
+      back.mts = MODEL.stamp(cur.mts);
+      state.log[state.log.indexOf(cur)] = back;
+      MODEL.sortLog(state.log);
+      var ok = saveState();
+      // Still on its sheet: the sheet's day goes back too.
+      var top = uiStack[uiStack.length - 1];
+      if (top && top.t === "gym" && gymDraft && gymDraft.entryId === id) {
+        readGymInputs($("#sheet"));
+        var k = quickDays();
+        gymDraft.date = wasDate;
+        gymDraft.pick = wasDate !== k.today && wasDate !== k.yesterday;
+        saveGymDraft();
+        refresh();
+        renderSheet();
+      } else refresh();
+      toastSaved(ok, "Back on " + dayHead(wasTs));
+    });
+  }
+
   // A day chosen for a sheet that has no entry yet: if that day already has
   // this exercise, carry on with that entry rather than start a second one.
   function adoptDayEntry() {
@@ -4837,7 +4885,7 @@
         else d.pick = true;                 // the date box shows; nothing moves until a date is chosen
         if (d.date !== was) {
           d.dirty = true;
-          if (d.entryId) commitGym(); else adoptDayEntry();
+          if (d.entryId) moveGymEntry(was); else adoptDayEntry();
         }
         renderSheet();
         focusIn($("#sheet"), '.gday[data-day="' + m + '"]');
@@ -4874,9 +4922,10 @@
       if (v > today) { toast("That day hasn't happened yet"); di.value = d.date; return; }
       if (v === d.date) return;
       readGymInputs(sheet);
+      var was = d.date;
       d.date = v;
       d.dirty = true;
-      if (d.entryId) commitGym(); else { adoptDayEntry(); renderSheet(); }
+      if (d.entryId) moveGymEntry(was); else { adoptDayEntry(); renderSheet(); }
     });
 
     sheet.querySelectorAll(".gset").forEach(function (li) {
@@ -5422,7 +5471,7 @@
     // A value as it is shown: the estimate to the nearest ½ kg, like the table.
     var est = kind === "e1rm" || kind === "body";
     var num = function (v) { return est ? Math.round(v * 2) / 2 : v; };
-    var amount = function (v) { return weight ? fmtW(v) + " kg" : (kind === "secs" ? v + " sec" : v + (v === 1 ? " rep" : " reps")); };
+    var amount = function (v) { return trendAmount(kind, v); };
     // A record day's hover text names the record's own set: the plotted
     // value can be another set of that day (a heavier one under the floor).
     var recTip = function (p) {
@@ -6380,7 +6429,7 @@
       return '<div class="donerow" style="--area:' + areaColorVar(p.area) + '">' +
         '<span class="doneicon">&#10003;</span>' +
         '<span class="doneinfo"><span class="donename">' + p.area.icon + " " + esc(p.stepObj.name) + "</span>" +
-        '<span class="donesets">best ' + best + (p.timed ? " sec" : " reps") + "</span></span></div>";
+        '<span class="donesets">best ' + best + (p.timed ? " sec" : (best === 1 ? " rep" : " reps")) + "</span></span></div>";
     }).join("");
     var workouts = TRAINING.workoutsInWeek(state.log, nowMs());
     return sheetHead({ title: "Session complete", sub: "" }) +
@@ -7006,7 +7055,7 @@
       ghostOn = false;
       refresh();
       renderSheet();
-      toast(ok ? "Today's levels are now your starting point \u2713" : notSavedMsg());
+      toastSaved(ok, "Today's levels are now your starting point \u2713");
     });
     var ghostAll = $("#ghostAllBtn", sheet);
     if (ghostAll) ghostAll.addEventListener("click", function () {
@@ -7014,7 +7063,7 @@
       var ok = saveState();
       refresh();
       renderSheet();
-      toast(ok ? "Back to your first day" : notSavedMsg());
+      toastSaved(ok, "Back to your first day");
     });
   }
   // The progress link: copy, QR code, import.
@@ -7278,13 +7327,11 @@
       });
       var nextB = $("#sessionNext", sheet);
       if (nextB) nextB.addEventListener("click", function () {
-        var sessions3 = routineSessions();
-        setPref("sessionIndex", (state.routine.sessionIndex + 1) % sessions3.length);
-        saveState();
+        var ok = nextSession();
         sessionCursor = -1;
         renderToday();
         closeAll();
-        toast("Next session ready");
+        toastSaved(ok, "Next session ready");
       });
     }
 
