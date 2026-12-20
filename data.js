@@ -8,7 +8,7 @@
    ============================================================ */
 
 /* Build stamp: app.js refuses to run on files from two different releases. */
-const DATA_BUILD = "milo-v34";
+const DATA_BUILD = "milo-v35";
 
 const AREAS = [
   {
@@ -1298,6 +1298,9 @@ const GYM_EXERCISES = [
   { id: "pushup_close",   name: "Close push-up (diamond)",      p: "chest", s: ["shoulders", "arms"], equip: "bodyweight", lo: 8,  hi: 15, inc: 2.5, perHand: false, load: "bw", timed: false },
   { id: "pushup_wide",    name: "Wide push-up",                 p: "chest", s: ["shoulders", "arms"], equip: "bodyweight", lo: 10, hi: 20, inc: 2.5, perHand: false, load: "bw", timed: false },
   { id: "pushup_decline", name: "Decline push-up (feet raised)", p: "chest", s: ["shoulders", "arms"], equip: "bodyweight", lo: 8,  hi: 15, inc: 2.5, perHand: false, load: "bw", timed: false },
+  // On the floor, one dumbbell at a time where there is only one: the
+  // floor stops the elbows, so no bench is needed (home training).
+  { id: "floor_press_db", name: "Dumbbell floor press",        p: "chest", s: ["shoulders", "arms"], equip: "dumbbell",   lo: 8,  hi: 12, inc: 2,   perHand: true,  load: "ext", timed: false },
   // Back
   // The bar comes down in front of the head, to the chest. (Until milo-v23
   // this was the only "Lat pulldown": sessions logged then stay here.)
@@ -1337,6 +1340,8 @@ const GYM_EXERCISES = [
   { id: "curl_bb",       name: "Barbell curl",               p: "arms",      s: [],                    equip: "barbell",    lo: 10, hi: 15, inc: 2.5, perHand: false, load: "ext",    timed: false },
   { id: "pushdown",      name: "Triceps pushdown",           p: "arms",      s: [],                    equip: "cable",      lo: 10, hi: 15, inc: 2.5, perHand: false, load: "ext",    timed: false },
   { id: "oh_ext_cable",  name: "Overhead triceps extension", p: "arms",      s: [],                    equip: "cable",      lo: 10, hi: 15, inc: 2.5, perHand: false, load: "ext",    timed: false },
+  // One dumbbell held in both hands behind the head: kg is that dumbbell.
+  { id: "oh_ext_db",     name: "Dumbbell overhead triceps extension", p: "arms", s: [],                  equip: "dumbbell",   lo: 10, hi: 15, inc: 2,   perHand: false, load: "ext",    timed: false },
   { id: "skull_bb",      name: "Skull crusher",              p: "arms",      s: [],                    equip: "barbell",    lo: 10, hi: 15, inc: 2.5, perHand: false, load: "ext",    timed: false },
   { id: "bench_dips",    name: "Bench dips",                 p: "arms",      s: ["shoulders"],         equip: "bodyweight", lo: 10, hi: 15, inc: 2.5, perHand: false, load: "added",  timed: false },
   // Forearms: palms up, then palms down.
@@ -1372,6 +1377,9 @@ const GYM_EXERCISES = [
   { id: "leg_press",     name: "Leg press",                  p: "legs",      s: [],                    equip: "machine",    lo: 8,  hi: 12, inc: 5,   perHand: false, load: "ext",    timed: false },
   { id: "hack_squat",    name: "Hack squat",                 p: "legs",      s: [],                    equip: "machine",    lo: 8,  hi: 12, inc: 5,   perHand: false, load: "ext",    timed: false },
   { id: "rdl_bb",        name: "Romanian deadlift",          p: "legs",      s: ["back"],              equip: "barbell",    lo: 8,  hi: 12, inc: 2.5, perHand: false, load: "ext",    timed: false },
+  // On one leg, a dumbbell in the other hand: kg is that dumbbell, reps
+  // are one side's.
+  { id: "rdl_1leg_db",   name: "One-leg Romanian deadlift",  p: "legs",      s: ["back"],              equip: "dumbbell",   lo: 8,  hi: 12, inc: 2,   perHand: false, load: "ext",    timed: false },
   { id: "leg_curl",      name: "Leg curl",                   p: "legs",      s: [],                    equip: "machine",    lo: 10, hi: 15, inc: 5,   perHand: false, load: "ext",    timed: false },
   { id: "leg_ext",       name: "Leg extension",              p: "legs",      s: [],                    equip: "machine",    lo: 10, hi: 15, inc: 5,   perHand: false, load: "ext",    timed: false },
   { id: "bulgarian_db",  name: "Bulgarian split squat",      p: "legs",      s: [],                    equip: "dumbbell",   lo: 8,  hi: 12, inc: 2,   perHand: true,  load: "ext",    timed: false },
@@ -1453,7 +1461,7 @@ const GYM_BODY_SHARE = { pullup_std: 1, chinup_w: 1, dips: 1 };
    was logged (training.js, splitState).
 
      name    as Settings shows it
-     days    in rotation order, each { name, groups, side?, start? }
+     days    in rotation order, each { name, groups, side?, start?, home? }
        groups  the day trains every gym exercise whose own group (p) is one
                of these
        side    "push" | "pull": the day also takes the shoulder and arm
@@ -1461,10 +1469,13 @@ const GYM_BODY_SHARE = { pullup_std: 1, chinup_w: 1, dips: 1 };
                shares two groups between two days
        start   what the day starts from before it has a history: exercise
                ids. Left out: GROUP_DEFAULTS of its groups, in order.
+       home    the same at home, with a dumbbell there (settings.homeKg
+               above 0). Left out: HOME_DEFAULTS of its groups, in order.
 
    Keys are 1–16 of a–z, 0–9 and _ (what the data model keeps as a split),
    a split has 20 days at most (state.routine.override.day), and every
-   start id is a GYM_EXERCISES id of that day that isn't retired
+   start and home id is a GYM_EXERCISES id of that day that isn't retired
+   (home: bodyweight or dumbbell only)
    (tests/data-test.js). A split can be added freely; removing or renaming
    one turns the plan of whoever chose it off. */
 const SPLITS = {
@@ -1492,12 +1503,18 @@ const SPLITS = {
   ppl6: {
     name: "Push / Pull / Legs",
     days: [
-      { name: "Push", groups: ["chest"], side: "push", start: ["bench_db", "ohp_db", "incline_db", "lateral_db", "pushdown", "oh_ext_cable"] },
-      { name: "Pull", groups: ["back"], side: "pull", start: ["pulldown", "row_cable", "row_db", "rear_fly_db", "curl_db", "hammer_db"] },
-      { name: "Legs", groups: ["legs", "abs"], start: ["leg_press", "leg_curl", "bulgarian_db", "leg_ext", "calf_raise", "leg_lift"] },
-      { name: "Push", groups: ["chest"], side: "push", start: ["bench_db", "ohp_db", "incline_db", "lateral_db", "pushdown", "oh_ext_cable"] },
-      { name: "Pull", groups: ["back"], side: "pull", start: ["pulldown", "row_cable", "row_db", "rear_fly_db", "curl_db", "hammer_db"] },
-      { name: "Legs", groups: ["legs", "abs"], start: ["leg_press", "leg_curl", "bulgarian_db", "leg_ext", "calf_raise", "leg_lift"] }
+      { name: "Push", groups: ["chest"], side: "push", start: ["bench_db", "ohp_db", "incline_db", "lateral_db", "pushdown", "oh_ext_cable"],
+        home: ["pushup_std", "ohp_db", "floor_press_db", "lateral_db", "oh_ext_db", "pushup_decline"] },
+      { name: "Pull", groups: ["back"], side: "pull", start: ["pulldown", "row_cable", "row_db", "rear_fly_db", "curl_db", "hammer_db"],
+        home: ["pullup_std", "row_db", "chinup_w", "rear_fly_db", "curl_db", "hammer_db"] },
+      { name: "Legs", groups: ["legs", "abs"], start: ["leg_press", "leg_curl", "bulgarian_db", "leg_ext", "calf_raise", "leg_lift"],
+        home: ["bulgarian_db", "rdl_1leg_db", "goblet_squat", "calf_raise_bw", "leg_lift"] },
+      { name: "Push", groups: ["chest"], side: "push", start: ["bench_db", "ohp_db", "incline_db", "lateral_db", "pushdown", "oh_ext_cable"],
+        home: ["pushup_std", "ohp_db", "floor_press_db", "lateral_db", "oh_ext_db", "pushup_decline"] },
+      { name: "Pull", groups: ["back"], side: "pull", start: ["pulldown", "row_cable", "row_db", "rear_fly_db", "curl_db", "hammer_db"],
+        home: ["pullup_std", "row_db", "chinup_w", "rear_fly_db", "curl_db", "hammer_db"] },
+      { name: "Legs", groups: ["legs", "abs"], start: ["leg_press", "leg_curl", "bulgarian_db", "leg_ext", "calf_raise", "leg_lift"],
+        home: ["bulgarian_db", "rdl_1leg_db", "goblet_squat", "calf_raise_bw", "leg_lift"] }
     ]
   }
 };
@@ -1508,23 +1525,31 @@ const SPLITS = {
 const SPLIT_SIDE = {
   ohp_bb: "push", ohp_db: "push", lateral_db: "push", lateral_cable: "push", pushup_pike: "push",
   rear_fly_db: "pull", face_pull: "pull",
-  pushdown: "push", oh_ext_cable: "push", skull_bb: "push", bench_dips: "push",
+  pushdown: "push", oh_ext_cable: "push", oh_ext_db: "push", skull_bb: "push", bench_dips: "push",
   curl_db: "pull", hammer_db: "pull", curl_bb: "pull", wrist_curl_db: "pull", wrist_curl_rev_db: "pull"
 };
 
-/* ---------- Bodyweight mode: the same split, without a gym ----------
+/* ---------- Home: the same split, away from the gym ----------
 
-   state.routine.mode "body" turns the days of a gym split into bodyweight
-   days (training.js, splitState). A day then lists the skills (the ladders
-   of AREAS, at the step you are on) whose main group is one of its groups,
-   and the bodyweight exercises of the catalogue you did the last times on
-   that day — or, before there are any, the ones listed here for its groups.
+   state.routine.mode "home" turns the days of a gym split into home days
+   (training.js, splitState). A day then lists the skills (the ladders of
+   AREAS, at the step you are on) whose main group is one of its groups,
+   and the exercises you did at home the last times on that day — or,
+   before there are any, the ones listed here for its groups: HOME_DEFAULTS
+   when there is a dumbbell at home (settings.homeKg above 0), else
+   BODYWEIGHT_DEFAULTS. A gym exercise logged in home mode is marked as
+   done at home (`at: "home"`); with weights (load "ext") it is then kept
+   apart from the gym's numbers, while bodyweight work counts the same
+   anywhere (training.js, homeApart).
 
    An entry may be an exercise whose own group is another one, where it is
-   the bodyweight way to train this one (the close push-up and the chin-up,
-   for arms); such an exercise counts for both days. Every id is a
-   GYM_EXERCISES id with equip "bodyweight" that isn't retired, and this
-   group is its own or one it helps (tests/data-test.js). */
+   the way to train this one without a gym (the close push-up and the
+   chin-up, for arms); such an exercise counts for both days. Every id is a
+   GYM_EXERCISES id that isn't retired, and this group is its own or one it
+   helps (tests/data-test.js). BODYWEIGHT_DEFAULTS holds only equip
+   "bodyweight" exercises; HOME_DEFAULTS bodyweight and dumbbell ones —
+   one dumbbell is enough for all of them, and the most important come
+   first, so a day with room for fewer keeps the front of the list. */
 const BODYWEIGHT_DEFAULTS = {
   chest:     ["pushup_std", "pushup_decline", "dips"],
   back:      ["pullup_std", "chinup_w"],
@@ -1533,6 +1558,24 @@ const BODYWEIGHT_DEFAULTS = {
   abs:       ["star_crunch", "leg_flutter", "bicycle", "plank_knee_elbow", "boat_hold", "seated_in_out"],
   legs:      ["lunge_bw", "calf_raise_bw", "wall_sit"]
 };
+const HOME_DEFAULTS = {
+  chest:     ["pushup_std", "floor_press_db", "pushup_decline"],
+  back:      ["pullup_std", "row_db", "chinup_w"],
+  shoulders: ["ohp_db", "lateral_db", "pushup_pike", "rear_fly_db"],
+  arms:      ["curl_db", "oh_ext_db", "hammer_db", "bench_dips"],
+  abs:       ["star_crunch", "leg_flutter", "bicycle", "plank_knee_elbow", "boat_hold", "seated_in_out"],
+  legs:      ["bulgarian_db", "rdl_1leg_db", "goblet_squat", "calf_raise_bw"]
+};
+
+/* Bodyweight-only exercises (load "bw"): the share of body weight one rep
+   moves, for the kilos moved at home (training.js, entryMoved). Measured
+   on a force plate as the peak force on the hands (a 2010 study of push-up
+   variations: regular 0.64, feet on a 30 cm box 0.70). The close and wide
+   push-ups weren't measured there and count as a regular one. Exercises
+   not listed count no kilos (their sets still count). Every id is a "bw"
+   exercise of the catalogue that isn't timed, every share above 0 and at
+   most 1 (tests/data-test.js). */
+const BODYWEIGHT_SHARE = { pushup_std: 0.64, pushup_close: 0.64, pushup_wide: 0.64, pushup_decline: 0.7 };
 
 /* Which side of a push / pull split a skill is on, for a skill whose main
    group is shoulders or arms (one that isn't listed counts on both). */

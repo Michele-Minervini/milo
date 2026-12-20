@@ -35,18 +35,28 @@ Four tabs along the bottom, with **＋ Log** in the middle of them:
   one. In a gym exercise, **Save →** goes to the plan's next exercise that
   still has sets to do — round after round if you do one set of each, which
   is how a circuit is logged.
-- **Gym or Bodyweight.** Today's plan has a switch for when you are away from
-  a gym. **Bodyweight** keeps the split and the day you are on, and lists what
-  needs no equipment: the skills whose main muscle group is one of the day's,
-  at the step you are on (the guided session walks you through them), then
-  bodyweight exercises — the ones you did on that day's last two sessions
-  without equipment, or a starting list (push-ups, pull-ups, dips, pike
-  push-ups, lunges, calf raises, a wall sit…). A session that used equipment
-  belongs to gym mode and one that used none to bodyweight mode, so each
-  keeps its own list and your gym exercises are there when you switch back.
-  Which day a date was is the same in both modes — skill sessions count for
-  the day they train — so switching never moves the day. The mode is saved
-  and synced.
+- **Gym or Home.** Today's plan (and Settings → Weekly plan) has a switch for
+  when you are away from the gym. **Home** keeps the split and the day you are
+  on, and lists what you can do at home: the skills whose main muscle group is
+  one of the day's, at the step you are on, then what you did on that day's
+  last two home sessions, or a starting list for one dumbbell (push-ups,
+  pull-ups, dips, and dumbbell work such as a press, a row, curls, a floor
+  press, a one-leg Romanian deadlift and an overhead triceps extension); with
+  the dumbbell set to 0 kg, bodyweight exercises only. A dumbbell exercise
+  done at home is marked 🏠 and kept apart: it makes no gym record, stays out
+  of the gym chart and suggestions, and leaves the day's gym list as it was.
+  Bodyweight work (push-ups, pull-ups, dips, abs) counts everywhere. At home,
+  suggestions go up to the dumbbell's heaviest (10 kg until you change it),
+  then add a rep a set, up to 30; the first time at home carries on from your
+  gym numbers, with the reps a heavier gym weight is worth at the dumbbell's.
+  Switching to Home asks since when, and marks what you logged since that day
+  as home (Undo puts it back). Which day a date was is the same in both
+  modes, so switching never moves the day. **Kilos moved at home** on Today
+  adds up reps × kg of home sessions (a push-up counts about two thirds of
+  your body weight, a decline push-up a little more, a pull-up or a dip all
+  of it): today against the last home session of the same day, this week
+  against last week, and a chart of the weeks at home. The mode and the
+  dumbbell are saved and synced (data v8).
 - **Body.** This week's hard sets for chest, back, shoulders, arms, abs and legs
   — Monday to Sunday, against a target of 10–20 sets (20–40 for arms and legs,
   which are several muscles each; change it in Settings) — with where an even

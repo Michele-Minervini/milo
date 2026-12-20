@@ -2171,9 +2171,26 @@ p.lc-cap { margin: 6px 2px 0; font-size: 0.8rem; color: var(--muted); line-heigh
 .secsfree { font-size: 0.84rem; color: var(--muted); text-align: right; }
 .circuitpane .hint { margin: 10px 2px 0; }
 
-/* ---------- Gym or bodyweight: the switch on Today's plan ---------- */
+/* ---------- Gym or home: the switch on Today's plan ---------- */
 .plancard .planmode { margin: 0 0 12px; }
 .plancard .planmode .chip { min-height: 36px; }
+
+/* ---------- Training at home ---------- */
+/* A link inside a sentence: no box of its own, the text's own line. */
+.linkbtn.inl { display: inline; min-height: 0; margin: 0; padding: 4px 2px; font-size: inherit; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+.homepane .homelist { margin: 8px 0 4px; padding-left: 1.1em; }
+.homepane .homelist li { margin: 6px 0; font-size: 0.9rem; line-height: 1.45; color: var(--ink-2); }
+.homepane .homelist b { color: var(--ink); }
+.homepane .qdate { margin-top: 6px; }
+.homecard .today-head { align-items: center; margin-bottom: 0; }
+.homecard .today-sub { margin: 0 0 10px; }
+.homecard .rv-tile .rv-sub { overflow-wrap: anywhere; }
+.homecard .homebars { margin-top: 10px; }
+.homecard .homebars svg { max-width: 420px; margin: 0 auto; }
+.homecard .hint { margin: 10px 2px 0; font-size: 0.8rem; color: var(--muted); }
+.homecard > .linkbtn { margin: 8px 0 -6px; padding: 0 2px; color: var(--accent); }
+.gympane .gwhere { margin-top: 10px; }
+.gympane .ghome { margin: 6px 2px 0; }
 
 /* ---------- The circuit: its exercises in order, their times ---------- */
 .circrow {

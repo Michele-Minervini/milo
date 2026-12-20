@@ -105,7 +105,7 @@ section("gym entries");
   const g = x => S({ areas: {}, log: [Object.assign({ id: "g", ts: 1000, kind: "gym", exId: "bench_bb" }, x)] }).log[0];
   const e = g({ sets: [8, 8, 7], kg: [60, "62,5", " 62.3 "] });
   check("weights in kg with a comma or a dot, nearest 0.25", same(e.kg, [60, 62.5, 62.25]));
-  check("fields in a fixed order", same(Object.keys(e), ["id", "ts", "kind", "exId", "sets", "kg", "note", "mts", "warm"]));
+  check("fields in a fixed order", same(Object.keys(e), ["id", "ts", "kind", "exId", "sets", "kg", "note", "mts", "warm", "at"]));
   check("bad weights become 0, huge ones capped", same(g({ sets: [5, 5, 5], kg: [-5, "abc", 2000] }).kg, [0, 0, 1000]));
   check("missing weights are 0, extra ones dropped", same(g({ sets: [5, 5], kg: [40] }).kg, [40, 0]) && same(g({ sets: [5], kg: [40, 50] }).kg, [40]));
   check("reps rounded; an unreadable set is dropped with its weight", same(g({ sets: [7.6, null, "x", -1, 9], kg: [10, 20, 30, 40, 50] }), g({ sets: [8, 9], kg: [10, 50] })));
@@ -305,8 +305,9 @@ section("data v7: your circuit and its rest, kept in settings");
   const base = () => ({ v: 6, areas: {}, log: [], settings: { restSeconds: 180, restGym: 50, autoRest: true, ghostBase: null, vol: [10, 20], keepAwake: false },
     routine: { split: "off", mode: "bw", sessionIndex: 0, override: null }, pm: {}, snapshots: [], milestones: [], deleted: [], exercises: [] });
   const v6 = S(base());
-  eq("data v6 becomes v7 with the catalogue's circuit and rest, unstamped", [v6.v, v6.settings.circuit, v6.settings.circuitRest, v6.pm.circuit, v6.pm.circuitRest], [7, null, null, 0, 0]);
-  eq("settings in this order", Object.keys(v6.settings), ["restSeconds", "restGym", "autoRest", "ghostBase", "vol", "keepAwake", "circuit", "circuitRest"]);
+  eq("data v6 becomes the current version with the catalogue's circuit and rest, unstamped", [v6.v, v6.settings.circuit, v6.settings.circuitRest, v6.pm.circuit, v6.pm.circuitRest], [M.MODEL_VERSION, null, null, 0, 0]);
+  eq("settings in this order (data v8: the dumbbell at home last, 10 kg unless set, unstamped)", [Object.keys(v6.settings), v6.settings.homeKg, v6.pm.homeKg],
+    [["restSeconds", "restGym", "autoRest", "ghostBase", "vol", "keepAwake", "circuit", "circuitRest", "homeKg"], 10, 0]);
   const withC = (c, r, pm) => { const b = base(); b.v = 7; b.settings.circuit = c; b.settings.circuitRest = r; b.pm = pm || {}; return S(b); };
   eq("a circuit is kept as it is, in its order", withC(["leg_flutter", "star_crunch", "plank", "x_hollow"], 15, { circuit: 9, circuitRest: 9 }).settings, Object.assign({}, v6.settings, { circuit: ["leg_flutter", "star_crunch", "plank", "x_hollow"], circuitRest: 15 }));
   eq("…an empty one too: a circuit you emptied stays empty", withC([], null, { circuit: 9 }).settings.circuit, []);

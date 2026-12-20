@@ -96,6 +96,8 @@ function makeGen(seed) {
       maybe(0.9, () => { e.kg = Array.from({ length: Math.floor(rnd() * 5) }, () => pick([60, 62.5, "62,5", " 7 ", 62.3, -5, 2000, "abc", null])); });
       // data v6: warm-up marks made by hand (absent on entries written before v6).
       maybe(0.6, () => { e.warm = pick([[1, 0, 0], [0, 0, 0, 0, 0], [1], [], [true, false, 1], [2, "1", null, -1], null, "x", { 0: 1 }]); });
+      // data v8: done at home (absent on entries written before v8).
+      maybe(0.4, () => { e.at = pick(["home", "home", null, "gym", "HOME", 7]); });
     } else if (k < 0.8) {
       e.kind = "quick";
       e.groups = rnd() < 0.05 ? "no" : {};
@@ -126,7 +128,7 @@ function makeGen(seed) {
   function state5() {
     const s = state();
     if (!s || typeof s !== "object" || Array.isArray(s) || !s.areas || typeof s.areas !== "object") return s;
-    s.v = pick([6, 6, 5, 5, 7, "7"]);
+    s.v = pick([6, 6, 5, 5, 7, "7", 8, "8"]);
     s.log = Array.from({ length: Math.floor(rnd() * 7) }, entry5);
     s.settings = Object.assign({}, typeof s.settings === "object" ? s.settings : {}, {
       restGym: pick([90, 120, 4, null]),
@@ -134,9 +136,10 @@ function makeGen(seed) {
       vol: pick([[10, 20], [12, 24], [25, 10], [0, 5], "x"]),
       keepAwake: pick([true, false, 1])
     });
+    maybe(0.5, () => { s.settings.homeKg = pick([10, 0, 7.5, "12,5", 101, -2, "x", null]); });
     s.routine = {
       split: pick(["off", "bb3", "bb6", "five", "Five!", ""]),
-      mode: pick(["bw", "gym", "GYM", 3]),
+      mode: pick(["bw", "gym", "GYM", 3, "body", "home"]),
       sessionIndex: pick([0, 1, 2, 60]),
       override: pick([null, { d: "2026-09-27", day: 2 }, { d: "bad", day: 1 }, { d: "2026-09-27", day: 25 }])
     };

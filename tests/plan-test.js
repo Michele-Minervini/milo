@@ -182,7 +182,11 @@ section("the same log, the same plan");
 const SK = (ts, areaId, step, sets, variant) => ({ id: "b" + (++n), ts, date: M.dateStr(ts), areaId, step: step || 3, sets: sets || [10, 10], note: "", mts: ts, variant: variant || "" });
 // Steps: all at 5, where every ladder's main group is the usual one.
 const AT = step => ({ pushup: { step, std: 0 }, pullup: { step, std: 0 }, legraise: { step, std: 0 }, squat: { step, std: 0 }, bridge: { step, std: 0 }, hspu: { step, std: 0 } });
-const B = (log, split, ov, areas, now) => T.splitState(log, now || NOW, split || "five", ov === undefined ? null : ov, null, { mode: "body", areas: areas || AT(5) });
+// Home mode, a dumbbell up to `cap` kg there (10 unless given), and a gym
+// entry done at home.
+const H = (log, split, ov, areas, now, cap) => T.splitState(log, now || NOW, split || "five", ov === undefined ? null : ov, null,
+  { mode: "home", areas: areas || AT(5), cap: cap === undefined ? 10 : cap });
+const GH = (ts, exId, sets, kg) => G(ts, exId, sets, kg, { at: "home" });
 
 section("the six-day split: shoulders, chest, back, arms, legs, abs");
 {
@@ -210,97 +214,136 @@ section("skills count for the day they train, in either mode");
   eq("…and so is one logged with a quick gym log", S([].concat(chest(O(1)), [Q(O(6), { chest: 9 }), Q(O(9), { chest: 9 })])).days[2].exercises, ["bench_db", "incline_db"]);
 }
 
-section("bodyweight mode: the same day, without a gym");
+section("home mode: the same day, away from the gym");
 {
-  const st = B([]);
-  eq("the same split and day as gym mode, marked as bodyweight", [st.id, st.mode, st.index, st.source, st.days.map(d => d.name)], ["five", "body", 0, "first", ["Legs", "Back + Shoulders", "Chest", "Arms", "Abs"]]);
+  const SIX_ABS = ["star_crunch", "leg_flutter", "bicycle", "plank_knee_elbow", "boat_hold", "seated_in_out"];
+  const st = H([]);
+  eq("the same split and day as gym mode, marked as home", [st.id, st.mode, st.index, st.source, st.days.map(d => d.name)], ["five", "home", 0, "first", ["Legs", "Back + Shoulders", "Chest", "Arms", "Abs"]]);
   eq("each day's skills: the ladders whose main group is one of its groups", st.days.map(d => d.skills), [["squat"], ["pullup", "bridge", "hspu"], ["pushup"], [], ["legraise"]]);
-  eq("each day's exercises start from the bodyweight lists", st.days.map(d => d.exercises), [
+  eq("with a dumbbell at home, each day starts from the home lists: bodyweight work and one dumbbell", st.days.map(d => d.exercises), [
+    ["bulgarian_db", "rdl_1leg_db", "goblet_squat", "calf_raise_bw"],
+    ["pullup_std", "row_db", "chinup_w", "ohp_db", "lateral_db", "pushup_pike", "rear_fly_db"],
+    ["pushup_std", "floor_press_db", "pushup_decline"],
+    ["curl_db", "oh_ext_db", "hammer_db", "bench_dips"],
+    SIX_ABS]);
+  eq("with none (0 kg), from the bodyweight lists", H([], "five", null, null, null, 0).days.map(d => d.exercises), [
     ["lunge_bw", "calf_raise_bw", "wall_sit"],
     ["pullup_std", "chinup_w", "pushup_pike"],
     ["pushup_std", "pushup_decline", "dips"],
     ["bench_dips", "pushup_close", "chinup_w"],
-    ["star_crunch", "leg_flutter", "bicycle", "plank_knee_elbow", "boat_hold", "seated_in_out"]]);
+    SIX_ABS]);
+  eq("a dumbbell that isn't a number from 0 up is the default one (10 kg)", ["x", -5, null, undefined, true, NaN].map(c => J(T.splitState([], NOW, "five", null, null, { mode: "home", areas: AT(5), cap: c }).days[2].exercises)),
+    Array(6).fill(J(["pushup_std", "floor_press_db", "pushup_decline"])));
   eq("today: the day's skills to do, and its exercises at 3 sets", [st.skills, st.items.map(it => [it.exId, it.sets, it.done]), st.done],
-    [[{ areaId: "squat", done: 0, complete: false }], [["lunge_bw", 3, 0], ["calf_raise_bw", 3, 0], ["wall_sit", 3, 0]], false]);
-  eq("six days: one skill-led day each, arms from exercises alone", B([], "six").days.map(d => [d.name, d.skills, d.exercises.length]),
-    [["Shoulders", ["hspu"], 1], ["Chest", ["pushup"], 3], ["Back", ["pullup", "bridge"], 2], ["Arms", [], 3], ["Legs", ["squat"], 3], ["Abs", ["legraise"], 6]]);
-  eq("push / pull / legs: each side's skills and bodyweight exercises", B([], "ppl6").days.slice(0, 3).map(d => [d.name, d.skills, d.exercises]), [
-    ["Push", ["pushup", "hspu"], ["pushup_std", "pushup_decline", "dips", "pushup_pike", "bench_dips", "pushup_close"]],
-    ["Pull", ["pullup", "bridge"], ["pullup_std", "chinup_w"]],
-    ["Legs", ["legraise", "squat"], ["lunge_bw", "calf_raise_bw", "wall_sit", "star_crunch", "leg_flutter", "bicycle", "plank_knee_elbow", "boat_hold", "seated_in_out"]]]);
+    [[{ areaId: "squat", done: 0, complete: false }], [["bulgarian_db", 3, 0], ["rdl_1leg_db", 3, 0], ["goblet_squat", 3, 0], ["calf_raise_bw", 3, 0]], false]);
+  eq("six days: one skill-led day each, arms from exercises alone", H([], "six").days.map(d => [d.name, d.skills, d.exercises.length]),
+    [["Shoulders", ["hspu"], 4], ["Chest", ["pushup"], 3], ["Back", ["pullup", "bridge"], 3], ["Arms", [], 4], ["Legs", ["squat"], 4], ["Abs", ["legraise"], 6]]);
+  eq("push / pull / legs: each day's own home list, with its side's skills", H([], "ppl6").days.slice(0, 3).map(d => [d.name, d.skills, d.exercises]), [
+    ["Push", ["pushup", "hspu"], ["pushup_std", "ohp_db", "floor_press_db", "lateral_db", "oh_ext_db", "pushup_decline"]],
+    ["Pull", ["pullup", "bridge"], ["pullup_std", "row_db", "chinup_w", "rear_fly_db", "curl_db", "hammer_db"]],
+    ["Legs", ["legraise", "squat"], ["bulgarian_db", "rdl_1leg_db", "goblet_squat", "calf_raise_bw", "leg_lift"]]]);
+  eq("…and with no dumbbell, the bodyweight exercises of each side", H([], "ppl6", null, null, null, 0).days.slice(0, 3).map(d => d.exercises), [
+    ["pushup_std", "pushup_decline", "dips", "pushup_pike", "bench_dips", "pushup_close"],
+    ["pullup_std", "chinup_w"],
+    ["lunge_bw", "calf_raise_bw", "wall_sit", "star_crunch", "leg_flutter", "bicycle", "plank_knee_elbow", "boat_hold", "seated_in_out"]]);
 
   eq("skills follow the step you are on: at step 1 the bridge is legs work, and the headstand counts for shoulders",
-    B([], "five", null, AT(1)).days.map(d => d.skills), [["squat", "bridge"], ["pullup", "hspu"], ["pushup"], [], ["legraise"]]);
-  eq("no steps to go by: as at step 1", [T.splitState([], NOW, "five", null, null, { mode: "body", areas: null }).days[0].skills, T.splitState([], NOW, "five", null, null, { mode: "body", areas: "junk" }).days[0].skills, T.splitState([], NOW, "five", null, null, { mode: "body" }).days[0].skills],
+    H([], "five", null, AT(1)).days.map(d => d.skills), [["squat", "bridge"], ["pullup", "hspu"], ["pushup"], [], ["legraise"]]);
+  eq("no steps to go by: as at step 1", [T.splitState([], NOW, "five", null, null, { mode: "home", areas: null }).days[0].skills, T.splitState([], NOW, "five", null, null, { mode: "home", areas: "junk" }).days[0].skills, T.splitState([], NOW, "five", null, null, { mode: "home" }).days[0].skills],
     [["squat", "bridge"], ["squat", "bridge"], ["squat", "bridge"]]);
 
   // The day is the log's: the same in both modes.
   const gymWeek = [].concat(legs(O(5)), back(O(6)), shoulders(O(6, 13)), chest(O(7)));
-  eq("switching mode never moves the day", [names(S(gymWeek)), names(B(gymWeek)), S(gymWeek).index === B(gymWeek).index], ["Arms", "Arms", true]);
-  eq("gym exercises stay out of the bodyweight list: a day with gym history alone starts from the bodyweight list", B(gymWeek).days[2].exercises, ["pushup_std", "pushup_decline", "dips"]);
+  eq("switching mode never moves the day", [names(S(gymWeek)), names(H(gymWeek)), S(gymWeek).index === H(gymWeek).index], ["Arms", "Arms", true]);
+  eq("the gym's sessions stay out of the home list: a day trained only at the gym starts from the home list", H(gymWeek).days[2].exercises, ["pushup_std", "floor_press_db", "pushup_decline"]);
   eq("…and the gym list is untouched by the mode", S(gymWeek).days[2].exercises, ["bench_db", "incline_db"]);
   const mixed = [].concat(chest(O(1)), [G(O(1, 14), "pushup_wide", [15, 15], 0)], legs(O(2)));
-  eq("push-ups done after the bench are part of a gym session: the bodyweight list still starts from its own", B(mixed).days[2].exercises, ["pushup_std", "pushup_decline", "dips"]);
+  eq("push-ups done at the gym after the bench are the gym's: the home list still starts from its own", H(mixed).days[2].exercises, ["pushup_std", "floor_press_db", "pushup_decline"]);
   eq("…and they are on the gym list, as before", S(mixed).days[2].exercises, ["bench_db", "incline_db", "pushup_wide"]);
   const pure = mixed.concat([G(O(6), "pushup_wide", [15, 15, 15], 0), G(O(6, 13), "dips", [8, 8], 0)]);
-  eq("a session with no equipment is a bodyweight one: what it had is the bodyweight list", [B(pure).days[2].exercises, S(pure).days[2].exercises], [["pushup_wide", "dips"], ["bench_db", "incline_db", "pushup_wide"]]);
-  eq("a day that never uses equipment is the same in both modes", [B([].concat(abs(O(1)))).days[4].exercises, S([].concat(abs(O(1)))).days[4].exercises], [["leg_lift", "plank"], ["leg_lift", "plank"]]);
+  eq("a gym session with no equipment is still the gym's, and its list goes by the sessions that used some", [H(pure).days[2].exercises, S(pure).days[2].exercises],
+    [["pushup_std", "floor_press_db", "pushup_decline"], ["bench_db", "incline_db", "pushup_wide"]]);
+  const away = mixed.concat([GH(O(6), "pushup_wide", [15, 15, 15], 0), GH(O(6, 13), "floor_press_db", [12, 12, 12], 10)]);
+  eq("what was done at home is the home list, the dumbbell work too, and the gym list doesn't move", [H(away).days[2].exercises, S(away).days[2].exercises],
+    [["pushup_wide", "floor_press_db"], ["bench_db", "incline_db", "pushup_wide"]]);
+  eq("abs done at the gym are the gym's: the home abs day starts from its own list", [H(abs(O(1))).days[4].exercises, S(abs(O(1))).days[4].exercises], [SIX_ABS, ["leg_lift", "plank"]]);
 
-  // A week without a gym.
-  const home = [SK(O(5), "squat", 5, [20, 20]), G(O(5, 13), "lunge_bw", [12, 12, 12], 0), SK(O(6), "pullup", 5, [6, 6]), SK(O(6, 13), "hspu", 5, [5, 5]), G(O(6, 14), "pushup_pike", [10, 10], 0),
-    SK(O(7), "pushup", 5, [20, 20]), G(O(7, 13), "pushup_decline", [12, 12, 12], 0)];
-  const hw = B(home);
-  eq("a week of bodyweight days turns the rotation: legs, back + shoulders, chest → arms", [names(hw), hw.source], ["Arms", "next"]);
-  eq("each day lists what was done on it", [hw.days[0].exercises, hw.days[1].exercises, hw.days[2].exercises], [["lunge_bw"], ["pushup_pike", "pullup_std", "chinup_w"], ["pushup_decline"]]);
-  eq("an arms day has no skill, and starts from its three exercises", [hw.skills, hw.items.map(it => it.exId)], [[], ["bench_dips", "pushup_close", "chinup_w"]]);
+  // A week at home.
+  const home = [SK(O(5), "squat", 5, [20, 20]), GH(O(5, 13), "lunge_bw", [12, 12, 12], 0), SK(O(6), "pullup", 5, [6, 6]), SK(O(6, 13), "hspu", 5, [5, 5]), GH(O(6, 14), "pushup_pike", [10, 10], 0),
+    SK(O(7), "pushup", 5, [20, 20]), GH(O(7, 13), "pushup_decline", [12, 12, 12], 0)];
+  const hw = H(home);
+  eq("a week of home days turns the rotation: legs, back + shoulders, chest → arms", [names(hw), hw.source], ["Arms", "next"]);
+  eq("each day lists what was done on it, and a group with nothing done takes its home list", [hw.days[0].exercises, hw.days[1].exercises, hw.days[2].exercises],
+    [["lunge_bw"], ["pushup_pike", "pullup_std", "row_db", "chinup_w"], ["pushup_decline"]]);
+  eq("an arms day has no skill, and starts from its home list", [hw.skills, hw.items.map(it => it.exId)], [[], ["curl_db", "oh_ext_db", "hammer_db", "bench_dips"]]);
+  eq("each day knows when it was last done at home (the last thing that day), in either mode", [hw.days.map(d => d.lastHome), S(home).days.map(d => d.lastHome)],
+    [[O(5, 13), O(6, 14), O(7, 13), null, null], [O(5, 13), O(6, 14), O(7, 13), null, null]]);
+  eq("…and only at home: a gym week has none", S(gymWeek).days.map(d => d.lastHome), [null, null, null, null, null]);
   eq("back in gym mode the gym lists are where they were left", S(gymWeek.concat(home.map(e => Object.assign({}, e, { ts: e.ts + 86400000 * 4, date: undefined })))).days[2].exercises, ["bench_db", "incline_db"]);
 
   // Today, part done.
-  const arms1 = home.concat([G(NOW - 3600000, "bench_dips", [12, 12, 12], 0), G(NOW - 1800000, "pushup_close", [10], 0)]);
-  const a1 = B(arms1);
+  const arms1 = home.concat([GH(NOW - 3600000, "bench_dips", [12, 12, 12], 0), GH(NOW - 1800000, "pushup_close", [10], 0)]);
+  const a1 = H(arms1);
   eq("today's arms work is an arms day, though close push-ups are a chest exercise too", [names(a1), a1.source], ["Arms", "today"]);
-  eq("…with its sets counted", a1.items.map(it => [it.exId, it.done, it.complete]), [["bench_dips", 3, true], ["pushup_close", 1, false], ["chinup_w", 0, false]]);
+  eq("…with its sets counted, and what else was done today at the end", a1.items.map(it => [it.exId, it.done, it.complete]),
+    [["curl_db", 0, false], ["oh_ext_db", 0, false], ["hammer_db", 0, false], ["bench_dips", 3, true], ["pushup_close", 1, false]]);
+  const curls = [GH(NOW - 3600000, "curl_db", [12, 12, 12], 10), G(NOW - 1800000, "hammer_db", [10, 10], 16)];
+  eq("dumbbell sets count where they were done: today's curls at home for the home plan, the hammer curls at the gym for the gym's",
+    [H(curls).items.filter(it => it.exId === "curl_db" || it.exId === "hammer_db").map(it => [it.exId, it.done]), S(curls).items.filter(it => it.exId === "curl_db" || it.exId === "hammer_db").map(it => [it.exId, it.done])],
+    [[["curl_db", 3], ["hammer_db", 0]], [["curl_db", 0], ["hammer_db", 2]]]);
+  const gymArms = [G(O(1), "curl_db", [10, 10, 10], 10), G(O(1, 13), "bench_dips", [12, 12, 12], 0)].concat(arms1);
+  eq("…while bodyweight sets count in both: today's bench dips at home are done on the gym's arms day too", [H(gymArms).items.map(it => [it.exId, it.done]), S(gymArms).items.map(it => [it.exId, it.done])],
+    [[["curl_db", 0], ["oh_ext_db", 0], ["hammer_db", 0], ["bench_dips", 3], ["pushup_close", 1]], [["curl_db", 0], ["bench_dips", 3]]]);
   const legsToday = [SK(NOW - 3600000, "squat", 5, [20, 20])];
-  const l1 = B(legsToday);
+  const l1 = H(legsToday);
   eq("a skill is done once it has a set today", [names(l1), l1.skills, l1.done], ["Legs", [{ areaId: "squat", done: 2, complete: true }], false]);
-  const l2 = B(legsToday.concat(["lunge_bw", "calf_raise_bw", "wall_sit"].map((id, i) => G(NOW - 1800000 + i * 60000, id, [12, 12, 12], 0))));
+  const legList = ["bulgarian_db", "rdl_1leg_db", "goblet_squat", "calf_raise_bw"].map((id, i) => GH(NOW - 1800000 + i * 60000, id, [12, 12, 12], id === "calf_raise_bw" ? 0 : 10));
+  eq("the day is done when every skill and every exercise is", [H(legsToday.concat(legList)).done, H(legList).done], [true, false]);
   eq("a day with no history keeps its starting list once the first exercise is logged, in gym mode too",
-    [B([G(NOW - 3600000, "calf_raise_bw", [15], 0)]).items.map(it => it.exId), S([G(NOW - 3600000, "leg_curl", [12], 30)]).items.map(it => [it.exId, it.done])],
-    [["lunge_bw", "calf_raise_bw", "wall_sit"], [["leg_press", 0], ["leg_curl", 1], ["bulgarian_db", 0], ["leg_ext", 0], ["calf_raise", 0]]]);
+    [H([GH(NOW - 3600000, "calf_raise_bw", [15], 0)]).items.map(it => it.exId), S([G(NOW - 3600000, "leg_curl", [12], 30)]).items.map(it => [it.exId, it.done])],
+    [["bulgarian_db", "rdl_1leg_db", "goblet_squat", "calf_raise_bw"], [["leg_press", 0], ["leg_curl", 1], ["bulgarian_db", 0], ["leg_ext", 0], ["calf_raise", 0]]]);
   eq("…and something else logged today joins the end of it", S([G(NOW - 3600000, "squat_bb", [5], 40)]).items.map(it => it.exId), ["leg_press", "leg_curl", "bulgarian_db", "leg_ext", "calf_raise", "squat_bb"]);
-  eq("after two weeks without a gym, the gym list is still the gym's", S([].concat(chest(O(1)), [SK(O(5), "pushup", 5), G(O(5, 13), "pushup_decline", [12, 12], 0), SK(O(9), "pushup", 5), G(O(9, 13), "pushup_std", [20, 20], 0)])).days[2].exercises, ["bench_db", "incline_db"]);
+  eq("after two weeks at home, the gym list is still the gym's", S([].concat(chest(O(1)), [SK(O(5), "pushup", 5), GH(O(5, 13), "pushup_decline", [12, 12], 0), SK(O(9), "pushup", 5), GH(O(9, 13), "pushup_std", [20, 20], 0)])).days[2].exercises, ["bench_db", "incline_db"]);
+  eq("…and so it is after bodyweight sessions at the gym (they used no equipment)", S([].concat(chest(O(1)), [G(O(5, 13), "pushup_decline", [12, 12], 0), G(O(9, 13), "pushup_std", [20, 20], 0)])).days[2].exercises, ["bench_db", "incline_db"]);
   eq("…while a day that never uses equipment keeps going by its latest sessions", S([].concat(abs(O(1)), [G(O(5), "leg_lift", [12, 12], 0), G(O(5, 13), "bicycle", [40, 40], 0)])).days[4].exercises, ["leg_lift", "bicycle", "plank"]);
-  eq("the day is done when every skill and every exercise is", [l2.done, B(["lunge_bw", "calf_raise_bw", "wall_sit"].map((id, i) => G(NOW - 1800000 + i * 60000, id, [12, 12, 12], 0))).done], [true, false]);
-  eq("an arms day with nothing but exercises is done when they are", B(home.concat(["bench_dips", "pushup_close", "chinup_w"].map((id, i) => G(NOW - 1800000 + i * 60000, id, [10, 10, 10], 0)))).done, true);
-  eq("a day picked by hand holds in bodyweight mode too", names(B(home, "five", { d: "2026-10-12", day: 4 })), "Abs");
+  eq("an arms day with nothing but exercises is done when they are", H(home.concat(["curl_db", "oh_ext_db", "hammer_db", "bench_dips"].map((id, i) => GH(NOW - 1800000 + i * 60000, id, [10, 10, 10], id === "bench_dips" ? 0 : 8)))).done, true);
+  eq("a day picked by hand holds in home mode too", names(H(home, "five", { d: "2026-10-12", day: 4 })), "Abs");
 
-  // Removed and retired exercises, your own.
+  // Your own.
   T.useExercises([{ id: "x_ring", name: "Ring row", group: "back", sec: ["arms"], equip: "bodyweight", load: "bw", timed: false, perHand: false, inc: 2.5, lo: 8, hi: 15, note: "", del: false, mts: 5 },
     { id: "x_band", name: "Band curl", group: "arms", sec: [], equip: "other", load: "ext", timed: false, perHand: false, inc: 1, lo: 10, hi: 15, note: "", del: false, mts: 5 }]);
-  const own2 = [G(O(6), "x_ring", [10, 10, 10], 0), G(O(8), "x_band", [12, 12], 5)];
-  eq("one of your own joins the bodyweight list if it needs no equipment", [B(own2).days[1].exercises, B(own2).days[3].exercises], [["x_ring", "pushup_pike"], ["bench_dips", "pushup_close", "chinup_w"]]);
+  const own2 = [GH(O(6), "x_ring", [10, 10, 10], 0), GH(O(8), "x_band", [12, 12], 5)];
+  eq("one of your own done at home joins the home list, whatever it needs", [H(own2).days[1].exercises, H(own2).days[3].exercises],
+    [["x_ring", "ohp_db", "lateral_db", "pushup_pike", "rear_fly_db"], ["x_band"]]);
+  eq("…and stays off the gym's", [S(own2).days[1].exercises, S(own2).days[3].exercises],
+    [["pulldown", "row_cable", "row_db", "ohp_db", "lateral_db", "rear_fly_db"], ["curl_db", "pushdown", "hammer_db", "oh_ext_cable"]]);
   T.useExercises([]);
 
   // The same from the same log.
-  const a = J(B(arms1));
-  check("the same from the same log in any order, with or without the index", J(B(shuffled(arms1))) === a && J(B(arms1.slice().reverse())) === a &&
-    J(T.splitState(arms1, NOW, "five", null, T.gymIndex(arms1), { mode: "body", areas: AT(5) })) === a);
+  const a = J(H(arms1));
+  check("the same from the same log in any order, with or without an index (of either place)", J(H(shuffled(arms1))) === a && J(H(arms1.slice().reverse())) === a &&
+    J(T.splitState(arms1, NOW, "five", null, T.gymIndex(arms1), { mode: "home", areas: AT(5), cap: 10 })) === a &&
+    J(T.splitState(arms1, NOW, "five", null, T.gymIndex(arms1, "home"), { mode: "home", areas: AT(5), cap: 10 })) === a);
   const junk = [null, 7, "x", {}, { areaId: "pushup" }, { areaId: "pushup", ts: O(8), sets: "8" }, { areaId: "__proto__", ts: O(8), step: 3, sets: [8] }, { areaId: "pushup", ts: 1e300, step: 3, sets: [8] },
-    { areaId: "pushup", ts: O(8), step: "x", sets: [8, 8] }, { areaId: 7, ts: O(8), step: 3, sets: [8] }];
+    { areaId: "pushup", ts: O(8), step: "x", sets: [8, 8] }, { areaId: 7, ts: O(8), step: 3, sets: [8] },
+    { id: "z1", kind: "gym", ts: O(8), exId: "curl_db", sets: [10], kg: [8], at: "home" }, { id: "z2", kind: "gym", ts: O(8), exId: "curl_db", sets: "x", at: 7 }, { kind: "gym", ts: O(8), exId: "__proto__", sets: [5], at: "home" }];
   const threw = [];
   [[], null, "log", junk, arms1.concat(junk)].forEach((lg, i) => ["five", "six", "ppl6", "off", null].forEach(sp =>
-    [undefined, null, "x", 7, {}, { mode: "body" }, { mode: "body", areas: null }, { mode: "body", areas: { pushup: null, squat: { step: "x" }, bridge: { step: -3 }, hspu: { step: 1e9 } } }, { mode: 5, areas: AT(5) }].forEach((op, k) => {
+    [undefined, null, "x", 7, {}, { mode: "home" }, { mode: "home", areas: null }, { mode: "home", areas: { pushup: null, squat: { step: "x" }, bridge: { step: -3 }, hspu: { step: 1e9 } } }, { mode: 5, areas: AT(5) },
+      { mode: "home", cap: "x" }, { mode: "home", cap: -1 }, { mode: "home", cap: 1e300 }, { mode: "home", cap: 0 }].forEach((op, k) => {
       try { T.splitState(lg, NOW, sp, null, null, op); T.splitState(lg, NaN, sp, null, undefined, op); } catch (e) { threw.push(i + " " + String(sp) + " " + k + ": " + e.message); }
     })));
   check("nothing throws, for odd logs, steps and options", !threw.length, threw.slice(0, 3).join("\n       "));
-  eq("any other mode is gym mode", ["gym", "bw", "", null, 5].map(m => T.splitState([], NOW, "five", null, null, { mode: m, areas: AT(5) }).mode), ["gym", "gym", "gym", "gym", "gym"]);
+  eq("any other mode is gym mode (the old bodyweight mode's \"body\" too: stored data says \"home\" from data v8)", ["gym", "bw", "", null, 5, "body"].map(m => T.splitState([], NOW, "five", null, null, { mode: m, areas: AT(5) }).mode), ["gym", "gym", "gym", "gym", "gym", "gym"]);
   const big = [];
-  for (let i = 0; i < 3000; i++) big.push(i % 3 ? G(M.addDays(M.startOfDay(NOW), -Math.floor(i / 6)).getTime() + (8 + i % 6) * 3600000, ["pushup_std", "pullup_std", "bench_dips", "leg_lift", "lunge_bw", "pushup_pike"][Math.floor(i / 6) % 6], [10, 10, 10], 0)
-    : SK(M.addDays(M.startOfDay(NOW), -Math.floor(i / 6)).getTime() + (8 + i % 6) * 3600000, ["pushup", "pullup", "squat", "legraise", "bridge", "hspu"][Math.floor(i / 6) % 6], 5));
+  for (let i = 0; i < 3000; i++) {
+    const day = M.addDays(M.startOfDay(NOW), -Math.floor(i / 6)).getTime() + (8 + i % 6) * 3600000;
+    big.push(i % 3 ? G(day, ["pushup_std", "curl_db", "bench_dips", "leg_lift", "goblet_squat", "pushup_pike"][Math.floor(i / 6) % 6], [10, 10, 10], i % 2 ? 8 : 0, i % 4 ? { at: "home" } : null)
+      : SK(day, ["pushup", "pullup", "squat", "legraise", "bridge", "hspu"][Math.floor(i / 6) % 6], 5));
+  }
   const idx = T.gymIndex(big), t0 = Date.now();
-  ["five", "six", "ppl6"].forEach(sp => T.splitState(big, NOW, sp, null, idx, { mode: "body", areas: AT(5) }));
-  check("3,000 entries: the three bodyweight plans in well under a tenth of a second", Date.now() - t0 < 100, "took " + (Date.now() - t0) + " ms");
+  ["five", "six", "ppl6"].forEach(sp => T.splitState(big, NOW, sp, null, idx, { mode: "home", areas: AT(5), cap: 10 }));
+  check("3,000 entries: the three home plans in well under a tenth of a second", Date.now() - t0 < 100, "took " + (Date.now() - t0) + " ms");
 }
 
 /* ---- Circuits: where a hands-free countdown goes after a set ---- */

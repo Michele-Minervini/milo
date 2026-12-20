@@ -1188,7 +1188,7 @@ section("gym exercises: the catalogue, your own, and tweaks");
   const list = T.exerciseList();
   eq("the list: every built-in exercise that isn't retired, once", list.map(x => x.id).sort(), LISTED.map(c => c.id).sort());
   eq("…chest first, by name", list.filter(x => x.p === "chest").map(x => x.id),
-    ["bench_bb", "fly_cable", "pushup_close", "pushup_decline", "dips", "bench_db", "incline_db", "chest_press", "pec_deck", "pushup_std", "pushup_wide"]);
+    ["bench_bb", "fly_cable", "pushup_close", "pushup_decline", "dips", "bench_db", "floor_press_db", "incline_db", "chest_press", "pec_deck", "pushup_std", "pushup_wide"]);
   eq("retired exercises (assisted pull-up, cable crunch, ab wheel) are not in the list", list.filter(x => RETIRED.indexOf(x.id) !== -1).length, 0);
   eq("…but still resolve, marked retired, with their name and groups",
     RETIRED.map(id => { const x = T.exercise(id); return x && [x.name, x.p, x.retired, x.del]; }),

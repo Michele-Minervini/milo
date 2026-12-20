@@ -11,18 +11,18 @@
    what a sanitizer outputs changes what every device stores: run
    sh tests/run.sh, and see ROADMAP.md before touching it.
 
-   Stored shape, data v7 (keys in this order):
+   Stored shape, data v8 (keys in this order):
    {
-     v: 7,
+     v: 8,
      areas:      { [areaId]: { step 1..10, std 0..3, mts } },
      log:        entries sorted by (ts, id), one per exercise done:
                    bodyweight  { id, ts, date, areaId, step, sets, note, mts, variant }
                    gym         { id, ts, kind:"gym",   exId, sets:[reps], kg:[weight], note, mts,
-                                 warm: [0|1 per set] | null }
+                                 warm: [0|1 per set] | null, at: "home" | null }
                    quick       { id, ts, kind:"quick", groups:{ group: sets }, note, mts }
                    body        { id, ts, kind:"body",  kg, waist, note, mts }
      settings:   { restSeconds, restGym, autoRest, ghostBase, vol:[lo,hi], keepAwake,
-                   circuit: [exercise ids] | null, circuitRest: seconds | null }
+                   circuit: [exercise ids] | null, circuitRest: seconds | null, homeKg }
      routine:    { split, mode, sessionIndex, override }
      pm:         { field: last-changed ms } for every settings/routine field
      snapshots:  [{ d, v:[6 radar values] }]
@@ -35,7 +35,7 @@
 var MODEL = (function () {
   "use strict";
 
-  var BUILD = "milo-v34";
+  var BUILD = "milo-v35";
 
   // The shape of the stored data. Any change to what the sanitizers output is a
   // change to what every device keeps: bump this, and see ROADMAP.md.
@@ -44,11 +44,18 @@ var MODEL = (function () {
   //   7 (milo-v33): settings carry `circuit` (the exercises of your circuit,
   //     in order; null: the catalogue's) and `circuitRest` (its rest in
   //     seconds; null: the catalogue's), both synced like any preference.
-  var MODEL_VERSION = 7;
+  //   8 (milo-v35): gym entries carry `at` ("home": done at home; null: at
+  //     the gym) and settings `homeKg` (the heaviest the dumbbell at home
+  //     goes to; 0: none). The plan's bodyweight mode ("body") is now home
+  //     mode ("home"): data from before v8 that says "body" says "home".
+  var MODEL_VERSION = 8;
 
   var KNOWN_IDS = AREAS.map(function (a) { return a.id; });
   var DEFAULT_REST = 180; // seconds
   var DEFAULT_REST_GYM = 50;
+  // The dumbbell at home, until another is set: one that goes up to 10 kg
+  // (Michele's, December 2026). 0 = no dumbbell at home.
+  var DEFAULT_HOME_KG = 10, MAX_HOME_KG = 100;
   // The gym rest every device started with before data v6. Data from before
   // v6 that still says this is read as the new default (see sanitizeState).
   var OLD_REST_GYM = 120;
@@ -58,7 +65,7 @@ var MODEL = (function () {
   var GROUPS = ["chest", "back", "shoulders", "arms", "abs", "legs"];
 
   // Every preference, each merged on its own (see merge()).
-  var SETTINGS_FIELDS = ["restSeconds", "restGym", "autoRest", "ghostBase", "vol", "keepAwake", "circuit", "circuitRest"];
+  var SETTINGS_FIELDS = ["restSeconds", "restGym", "autoRest", "ghostBase", "vol", "keepAwake", "circuit", "circuitRest", "homeKg"];
   var ROUTINE_FIELDS = ["split", "mode", "sessionIndex", "override"];
   var PREF_FIELDS = SETTINGS_FIELDS.concat(ROUTINE_FIELDS);
 
@@ -164,7 +171,7 @@ var MODEL = (function () {
 
   function defaultSettings() {
     return { restSeconds: DEFAULT_REST, restGym: DEFAULT_REST_GYM, autoRest: true, ghostBase: null, vol: [10, 20], keepAwake: false,
-      circuit: null, circuitRest: null };
+      circuit: null, circuitRest: null, homeKg: DEFAULT_HOME_KG };
   }
   function defaultRoutine() {
     return { split: "off", mode: "bw", sessionIndex: 0, override: null };
@@ -215,10 +222,11 @@ var MODEL = (function () {
 
   /* ---------- Sanitizing ---------- */
 
-  // Accepts any older shape (v1 progress-only through v5) or a v6 state and
-  // returns a clean v6 state; invalid pieces are dropped, not fatal. An older
+  // Accepts any older shape (v1 progress-only through v7) or a v8 state and
+  // returns a clean v8 state; invalid pieces are dropped, not fatal. An older
   // state is changed on the way in (v5: gym entries gain warm: null, and a gym
-  // rest still on the old 2:00 is read as 0:50). Returns
+  // rest still on the old 2:00 is read as 0:50; v7: gym entries gain at: null,
+  // settings homeKg 10, and the plan's mode "body" becomes "home"). Returns
   // null for something that isn't a state at all, and for newer data.
   function sanitizeState(s) {
     // areas must be a real object map — a truthy scalar/array would slip past a
@@ -227,8 +235,8 @@ var MODEL = (function () {
     if (isNewer(s)) return null;
     // Before v5 there were no per-field stamps: one prefsMts covered everything.
     var legacyShape = !s.pm || typeof s.pm !== "object" || Array.isArray(s.pm);
-    // Written before data v6 (a missing or unreadable version counts as old).
-    var pre6 = !(Number(s.v) >= 6);
+    // Written before data v6, v8 (a missing or unreadable version counts as old).
+    var pre6 = !(Number(s.v) >= 6), pre8 = !(Number(s.v) >= 8);
     var out = defaultState();
 
     AREAS.forEach(function (a) {
@@ -268,6 +276,8 @@ var MODEL = (function () {
     if (typeof ss.keepAwake === "boolean") out.settings.keepAwake = ss.keepAwake;
     out.settings.circuit = sanitizeCircuit(ss.circuit);
     out.settings.circuitRest = intIn(ss.circuitRest, 5, 300);
+    var hk = sanitizeHomeKg(ss.homeKg);
+    if (hk !== null) out.settings.homeKg = hk;
 
     if (legacyShape) {
       // v1–v4: { enabled, daysPerWeek, sessionIndex }. An enabled routine with
@@ -279,6 +289,9 @@ var MODEL = (function () {
     } else {
       if (plainName(rr.split, /^[a-z0-9_]{1,16}$/)) out.routine.split = rr.split;
       if (plainName(rr.mode, /^[a-z]{1,8}$/)) out.routine.mode = rr.mode;
+      // Bodyweight mode (v30–v34) became home mode in v8: the value only,
+      // its stamp is kept, so every device and backup reads it the same.
+      if (pre8 && out.routine.mode === "body") out.routine.mode = "home";
       out.routine.override = sanitizeOverride(rr.override);
     }
     var si = intIn(rr.sessionIndex, 0, 49);
@@ -347,6 +360,15 @@ var MODEL = (function () {
       out.push(c[i]);
     }
     return out;
+  }
+
+  // The heaviest the dumbbell at home goes to: 0 (none) to 100 kg, to the
+  // nearest 0.25. null for anything else (then the default stays).
+  function sanitizeHomeKg(x) {
+    if (x === null || x === undefined || x === "" || typeof x === "boolean") return null;
+    var n = parseKg(x);
+    if (!isFinite(n) || n < 0 || n > MAX_HOME_KG) return null;
+    return roundKg(n);
   }
 
   function sanitizeVol(v) {
@@ -452,7 +474,10 @@ var MODEL = (function () {
     });
     if (!sets.length) return null;
     var ts = entryTs(e);
-    return { id: entryId(e), ts: ts, kind: "gym", exId: e.exId, sets: sets, kg: kg, note: entryNote(e), mts: entryMts(e, ts), warm: warm };
+    // at: where it was done — "home", or null for the gym (and for every
+    // entry written before data v8).
+    return { id: entryId(e), ts: ts, kind: "gym", exId: e.exId, sets: sets, kg: kg, note: entryNote(e), mts: entryMts(e, ts), warm: warm,
+      at: e.at === "home" ? "home" : null };
   }
 
   // A quick log: which muscle groups were trained, and roughly how many sets.
@@ -825,6 +850,8 @@ var MODEL = (function () {
     MODEL_VERSION: MODEL_VERSION,
     KNOWN_IDS: KNOWN_IDS,
     DEFAULT_REST: DEFAULT_REST,
+    DEFAULT_HOME_KG: DEFAULT_HOME_KG,
+    MAX_HOME_KG: MAX_HOME_KG,
     GROUPS: GROUPS,
     SETTINGS_FIELDS: SETTINGS_FIELDS,
     ROUTINE_FIELDS: ROUTINE_FIELDS,
@@ -855,6 +882,7 @@ var MODEL = (function () {
     sanitizeSnapshot: sanitizeSnapshot,
     sanitizeMilestone: sanitizeMilestone,
     sanitizeLogEntry: sanitizeLogEntry,
+    sanitizeHomeKg: sanitizeHomeKg,
     sortLog: sortLog,
     weighInWrite: weighInWrite,
     sanitizeExercise: sanitizeExercise,

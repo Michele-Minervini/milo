@@ -19,6 +19,15 @@
    is and what it holds, and where a hands-free countdown goes
    after a set. Data only: the words the app shows are app.js's.
 
+   Home and gym: a gym entry marked `at: "home"` was done at home. With
+   weights (homeApart: load "ext") a home session is kept apart from the
+   gym's: one exercise's history, its records, chart and suggestions, the
+   lifts and the strength line all go by the gym's sessions unless asked
+   for home ones (`at: "home"`), so a week with one light dumbbell can't
+   pull the gym numbers down. Bodyweight work (push-ups, pull-ups, dips,
+   holds) counts the same wherever it was done. Hard sets, workouts,
+   streaks and the plan's rotation count everything.
+
    Pure functions over plain values: no DOM, no storage, and no
    clock — whoever needs "this week" passes the time in — so
    tests/training-test.js runs them in Node. Every function takes
@@ -37,7 +46,7 @@
    Reads the tables in data.js (AREAS, GROUP_INFO, AREA_GROUPS,
    VARIATION_GROUPS, QUICK_GROUPS, GYM_EXERCISES, GYM_RETIRED, SPLITS,
    SPLIT_SIDE, GROUP_DEFAULTS, GYM_CIRCUITS, GYM_SIDES, GYM_TO_FAILURE, GYM_BODY_SHARE, BODYWEIGHT_DEFAULTS,
-   SKILL_SIDE) and the
+   HOME_DEFAULTS, BODYWEIGHT_SHARE, SKILL_SIDE) and the
    calendar-day helpers and sanitizeExercise in model.js, so it
    loads after both and before app.js.
 
@@ -59,7 +68,7 @@
 var TRAINING = (function () {
   "use strict";
 
-  var BUILD = "milo-v34";
+  var BUILD = "milo-v35";
 
   var GROUPS = MODEL.GROUPS;
   var startOfDay = MODEL.startOfDay;
@@ -83,6 +92,8 @@ var TRAINING = (function () {
   var START = GROUP_DEFAULTS;
   var CIRCUITS = GYM_CIRCUITS;
   var BODY_START = BODYWEIGHT_DEFAULTS;
+  var HOME_START = HOME_DEFAULTS;
+  var BW_SHARE = BODYWEIGHT_SHARE;
   var SKILL_SIDES = SKILL_SIDE;
   var SIDED = GYM_SIDES;
   var TO_FAILURE = GYM_TO_FAILURE;
@@ -140,6 +151,9 @@ var TRAINING = (function () {
   // Double progression: more than this many calendar days since the last
   // session starts lighter ("return").
   var RETURN_DAYS = 42;
+  // At home, at the heaviest the dumbbell goes: one more rep a set up to
+  // this many, then a harder way to do it (suggest, "light").
+  var HOME_TOP_REPS = 30;
   // "return" and "deload" go to this share of the weight (rounded down to
   // the step), or add the other 10 % of help on an assisted machine.
   var BACKOFF = 0.9;
@@ -1199,6 +1213,28 @@ var TRAINING = (function () {
     return Math.round(k * step * 1e6) / 1e6 + 0;
   }
 
+  /* ---------- Home and gym ---------- */
+
+  // Whether an exercise's home sessions are kept apart from its gym ones:
+  // an external weight (dumbbells, a bar, a machine) — at home that is
+  // whatever is there, not what the gym has. Bodyweight work, added weight
+  // (pull-ups, dips), assisted machines, holds and load types this version
+  // doesn't know count the same anywhere.
+  function homeApart(exId) {
+    var ex = typeof exId === "string" ? exRec(exId) : exId;
+    return !!ex && typeof ex === "object" && ex.known === true && ex.load === "ext";
+  }
+  // Where a gym entry was done: "home" or "gym".
+  function placeOf(e) { return !!e && typeof e === "object" && e.at === "home" ? "home" : "gym"; }
+  // The place a function was asked about: "home", "all", else "gym".
+  function placeArg(at) { return at === "home" || at === "all" ? at : "gym"; }
+  // Whether a gym entry counts for a place: everywhere, unless its exercise
+  // is kept apart (homeApart) — then only where it was done. "all": always.
+  function inPlace(e, at) {
+    if (at === "all" || !homeApart(e.exId)) return true;
+    return placeOf(e) === at;
+  }
+
   /* ---------- The gym: one exercise's history ---------- */
 
   // That exercise's gym entries, newest first (same ts: the later in the
@@ -1206,11 +1242,15 @@ var TRAINING = (function () {
   //   opts.before   a time: only entries on calendar days before the one
   //                 containing it (a before that isn't a time gives [])
   //   opts.exclude  an entry id to leave out (the one being edited)
+  //   opts.at       "gym" (unless given), "home" or "all": for an exercise
+  //                 kept apart (homeApart), only the sessions done there;
+  //                 any other exercise's sessions count everywhere
   // Entries of any exercise id, known or not; entries with no working set
   // are listed too.
   function sessionsFor(log, exId, opts) {
     if (!Array.isArray(log) || typeof exId !== "string") return [];
     var o = (opts && typeof opts === "object") ? opts : {};
+    var at = placeArg(o.at);
     var until = Infinity;
     if (o.before !== undefined && o.before !== null) {
       if (!validTime(o.before)) return [];
@@ -1221,7 +1261,7 @@ var TRAINING = (function () {
     log.forEach(function (e, i) {
       if (!e || typeof e !== "object" || e.kind !== "gym" || e.exId !== exId || !Array.isArray(e.sets)) return;
       var t = timeOf(e);
-      if (!(t < until) || (skip !== null && e.id === skip)) return;
+      if (!(t < until) || (skip !== null && e.id === skip) || !inPlace(e, at)) return;
       out.push({ e: e, t: t, i: i });
     });
     out.sort(function (a, b) { return (b.t - a.t) || (b.i - a.i); });
@@ -1359,6 +1399,24 @@ var TRAINING = (function () {
   // A timed exercise done for a set time: its range is one number.
   function fixedTime(ex) { return !!ex && !!ex.timed && ex.lo === ex.hi; }
 
+  // The tops (sessionTop) of an exercise's last SESSIONS_LOOKED_AT session
+  // days before now's, newest first, at a place (sessionsFor's opts.at).
+  function topsOf(ex, log, now, exclude, at) {
+    var list = mergeDays(sessionsFor(log, ex.id, { before: Number(now), exclude: exclude, at: at }));
+    var tops = [];
+    for (var i = 0; i < list.length && tops.length < SESSIONS_LOOKED_AT; i++) {
+      var t = sessionTop(list[i], ex);
+      if (t) tops.push(t);
+    }
+    return tops;
+  }
+  // The heaviest the dumbbell at home goes to (settings.homeKg), as given
+  // when it is a number from 0 up, else the default.
+  function homeCap(x) {
+    var n = (x === null || x === undefined || x === "" || typeof x === "boolean") ? NaN : Number(x);
+    return isFinite(n) && n >= 0 ? n : MODEL.DEFAULT_HOME_KG;
+  }
+
   // The double-progression suggestion for the next session of an exercise,
   // from its sessions on days before now's (today's entries and
   // opts.exclude, the entry being edited, left out; sessions without a
@@ -1394,20 +1452,43 @@ var TRAINING = (function () {
   //   "same"    otherwise: kg W, targets min(hi, r + 1)
   // lo, hi and inc are the exercise's own (tweaks included). null for an
   // exercise nobody knows, or a now that isn't a time.
+  //
+  // opts.at: the sessions it goes by (sessionsFor): the gym's unless
+  // "home". At home, for an exercise kept apart (homeApart, not timed), the
+  // dumbbell there goes up to opts.cap kg (settings.homeKg; the default
+  // when that isn't a number from 0 up; 0: no dumbbell, and nothing
+  // changes). The first time at home it goes by the last gym sessions
+  // instead, and says so (fromGym: true, from a gym session). Then:
+  //   "capped"  the session it goes by was heavier than cap: kg cap, every
+  //             set aiming for the reps its estimated 1-rep max says cap
+  //             allows (Epley turned round: 30 × (e1RM / cap − 1), rounded
+  //             down, 1 at least), as many sets as then
+  //   "more"    at cap kg, every working set at hi or more (or a home
+  //             session at cap before, within RETURN_DAYS): kg cap, one
+  //             more rep a set, up to HOME_TOP_REPS
+  //   "light"   …every set already at HOME_TOP_REPS, or "capped" would
+  //             take more: kg cap, targets HOME_TOP_REPS (the app says: a
+  //             harder way to do it)
+  // Under cap the double progression is the usual one, and "up" goes to
+  // cap kg at most; after RETURN_DAYS away it is "return" as anywhere.
   function suggest(exId, log, now, opts) {
     var ex = exRec(exId);
     if (!ex || !validTime(now)) return null;
     var o = (opts && typeof opts === "object") ? opts : {};
     var lo = ex.lo, hi = ex.hi, inc = ex.inc;
-    var list = mergeDays(sessionsFor(log, exId, { before: Number(now), exclude: o.exclude }));
-    var tops = [];
-    for (var i = 0; i < list.length && tops.length < SESSIONS_LOOKED_AT; i++) {
-      var t = sessionTop(list[i], ex);
-      if (t) tops.push(t);
+    var cap = homeCap(o.cap);
+    var home = placeArg(o.at) === "home" && homeApart(ex) && !ex.timed && cap > 0;
+    var tops = topsOf(ex, log, now, o.exclude, o.at), fromGym = false;
+    // The first time at home: the gym's sessions, so it carries on from there.
+    if (home && !tops.length) {
+      tops = topsOf(ex, log, now, o.exclude, "gym");
+      fromGym = tops.length > 0;
     }
     var last = tops[0];
     var make = function (kind, kg, n, targets) {
-      return { kind: kind, kg: kg, sets: n, targets: targets, from: last ? { id: last.id, ts: last.ts, kg: last.W, reps: last.at.slice() } : null };
+      var out = { kind: kind, kg: kg, sets: n, targets: targets, from: last ? { id: last.id, ts: last.ts, kg: last.W, reps: last.at.slice() } : null };
+      if (fromGym) out.fromGym = true;
+      return out;
     };
     var mode = weightMode(ex);
     if (fixedTime(ex)) {
@@ -1415,6 +1496,20 @@ var TRAINING = (function () {
       return make("fixed", last ? last.W : null, sets, fill(hi, sets));
     }
     if (!last || (mode === "load" && ex.load === "ext" && !(last.W > 0))) return make("first", null, DEFAULT_SETS, fill(hi, DEFAULT_SETS));
+    if (home) {
+      var hn = Math.max(1, Math.min(MAX_SETS, last.n)), recent = dayDelta(last.ts, Number(now)) <= RETURN_DAYS;
+      // Heavier than the dumbbell goes: as many reps at cap as that weight's
+      // estimated 1-rep max allows.
+      if (last.W > cap) {
+        var est = Math.floor(30 * (e1rm(last.W, Math.max.apply(null, last.at)) / cap - 1) + 1e-9);
+        return est > HOME_TOP_REPS ? make("light", cap, hn, fill(HOME_TOP_REPS, hn)) : make("capped", cap, hn, fill(Math.max(1, est), hn));
+      }
+      // At the dumbbell's heaviest: more reps, as long as you keep coming.
+      if (last.W === cap && (recent || fromGym) && (!fromGym || last.at.every(function (r) { return r >= hi; }))) {
+        var all = last.at.every(function (r) { return r >= HOME_TOP_REPS; });
+        return make(all ? "light" : "more", cap, hn, oneMore(last.at, hn, HOME_TOP_REPS));
+      }
+    }
     var W = last.W;
     if (!(W > 0)) mode = "reps";   // added or assisted with no weight on: bodyweight
     var n = Math.max(1, Math.min(MAX_SETS, last.n));
@@ -1429,6 +1524,8 @@ var TRAINING = (function () {
     if (mode === "reps") return make(topped ? "harder" : "reps", W, n, oneMore(last.at, n, hi, ex.timed ? TIMED_STEP : 1));
     if (topped) {
       var kg = mode === "assist" ? Math.max(0, W - inc) : W + inc;
+      // At home the dumbbell goes no further than cap (W is under it here).
+      if (home && cap > 0 && kg > cap) kg = cap;
       // A change of exactly 10 % divides to exactly 0.1 (the double nearest
       // a tenth, as the constant is), so it isn't "more than".
       var big = ex.load !== "added" && Math.abs(kg - W) / W > BIG_JUMP;
@@ -1466,13 +1563,15 @@ var TRAINING = (function () {
   // So a pyramid comes back as a pyramid, warm-ups included, and only its
   // top moves. Sets of 0 reps are left out. null when there is nothing to
   // copy (first time, an exercise nobody knows, a time that isn't one):
-  // the sheet then opens with the suggestion's plain sets.
+  // the sheet then opens with the suggestion's plain sets. opts as
+  // suggest's: at home, a first session there copies nothing (what it goes
+  // by is a gym session).
   function planRows(exId, log, now, opts) {
     var ex = exRec(exId), sg = suggest(exId, log, now, opts);
     if (!ex || !sg || !sg.from) return null;
     var o = (opts && typeof opts === "object") ? opts : {};
     var day = null;
-    mergeDays(sessionsFor(log, exId, { before: Number(now), exclude: o.exclude })).forEach(function (s) {
+    mergeDays(sessionsFor(log, exId, { before: Number(now), exclude: o.exclude, at: o.at })).forEach(function (s) {
       if (!day && s.id === sg.from.id) day = s;
     });
     if (!day) return null;
@@ -1590,13 +1689,23 @@ var TRAINING = (function () {
   //              id, i  the entry that holds the set, and the set's place in it
   //              by     "kg" (a weight record) or "reps"
   //   byEntry  { entry id: its record }, for marking a row in History
+  //   at, log  the place it is of (below) and the log it was made from:
+  //            not enumerable, so the index still prints as before
   // Entries of exercises nobody knows, with no usable time or no counted
   // set are left out. The same log in any order gives the same answer.
+  //
+  // at: "gym" (unless given) or "home". The gym's index holds every entry
+  // except the home ones of exercises kept apart (homeApart): bodyweight
+  // work done at home is in it, a light dumbbell at home isn't. The home
+  // one holds just those home sessions with weights: their own records,
+  // marks and charts.
   // The indexes gymIndex() itself made: nothing else is taken for one.
   var MADE = new WeakSet();
-  function gymIndex(log) {
-    var byEx = dict(), byEntry = dict(), all = [];
+  function gymIndex(log, at) {
+    var byEx = dict(), byEntry = dict(), all = [], where = placeArg(at) === "home" ? "home" : "gym";
     var out = { byEx: byEx, records: all, byEntry: byEntry };
+    Object.defineProperty(out, "at", { value: where });
+    Object.defineProperty(out, "log", { value: Array.isArray(log) ? log : [] });
     MADE.add(out);
     if (!Array.isArray(log)) return out;
     var buckets = dict();
@@ -1604,6 +1713,7 @@ var TRAINING = (function () {
       if (!e || typeof e !== "object" || e.kind !== "gym" || !Array.isArray(e.sets)) return;
       var t = timeOf(e);
       if (!(t > 0) || !exRec(e.exId)) return;
+      if (where === "home" ? !(homeApart(e.exId) && placeOf(e) === "home") : !inPlace(e, "gym")) return;
       var b = buckets[e.exId] || (buckets[e.exId] = { list: [], sorted: true });
       var prev = b.list.length ? b.list[b.list.length - 1] : null;
       // A stored log is in order already (sortLog: time, then id).
@@ -1717,8 +1827,16 @@ var TRAINING = (function () {
 
   // A log, or the index gymIndex() already built from it. Anything else —
   // an object that only looks like an index too — counts as an empty log.
-  function asIndex(x) {
-    return (x && typeof x === "object" && MADE.has(x)) ? x : gymIndex(x);
+  // at: the place wanted ("gym" or "home"). Without it an index is taken as
+  // it is, and a log gives the gym's. An index of the other place gives the
+  // one of its log for this place (made once, kept with it).
+  function asIndex(x, at) {
+    if (x && typeof x === "object" && MADE.has(x)) {
+      if (at === undefined || at === null || x.at === (placeArg(at) === "home" ? "home" : "gym")) return x;
+      if (!x.other) Object.defineProperty(x, "other", { value: gymIndex(x.log, at) });
+      return x.other;
+    }
+    return gymIndex(x, at);
   }
   function exIndex(x, exId) {
     var idx = asIndex(x);
@@ -1791,6 +1909,84 @@ var TRAINING = (function () {
     var end = nextDay(ts), found = series[0];
     for (var i = 0; i < series.length && series[i].ts < end; i++) found = series[i];
     return found.kg;
+  }
+
+  /* ---------- Kilos moved ---------- */
+
+  // The share of body weight one rep of a bodyweight-only exercise moves
+  // (data.js, BODYWEIGHT_SHARE: the push-ups); 0 for any other.
+  function bwShare(exId) {
+    var ex = exRec(exId);
+    if (!ex || !ex.known || ex.load !== "bw" || ex.timed || !own(BW_SHARE, exId)) return 0;
+    var v = Number(BW_SHARE[exId]);
+    return v > 0 && v <= 1 ? v : 0;
+  }
+
+  // The kilos a gym entry moved: over its counted sets (warm-ups and 0-rep
+  // sets left out), reps × the weight moved —
+  //   weights (ext)     the kg, twice for kg per hand
+  //   added weight      the body's share (GYM_BODY_SHARE) × body + the kg
+  //   bodyweight only   the body's share (BODYWEIGHT_SHARE) × body
+  // Holds, assisted machines, exercises with no share and loads this
+  // version doesn't know move nothing. body: your body weight that day
+  // (bodyOn), or null — then only the kg count. { kg, sets, body }:
+  //   kg    kilos moved, to the nearest whole one
+  //   sets  the counted sets
+  //   body  whether a body weight was wanted and missing (false: none was
+  //         needed or it was there)
+  // null for what isn't a gym entry of an exercise anybody knows.
+  function entryMoved(e, body) {
+    if (!e || typeof e !== "object" || e.kind !== "gym" || !Array.isArray(e.sets)) return null;
+    var ex = exRec(e.exId);
+    if (!ex) return null;
+    var work = workingSets(e), b = typeof body === "number" && body > 0 ? body : null;
+    var share = ex.timed || !ex.known ? 0 : ex.load === "added" ? bodyShare(ex.id) : ex.load === "bw" ? bwShare(ex.id) : 0;
+    var total = 0, sets = 0;
+    e.sets.forEach(function (x, i) {
+      if (!work[i]) return;
+      sets++;
+      if (ex.timed || !ex.known || ex.load === "assist") return;
+      var r = num(x), kg = kgAt(e, i, ex);
+      if (ex.load === "ext") total += r * kg * (ex.perHand ? 2 : 1);
+      else total += r * ((share > 0 && b !== null ? share * b : 0) + (ex.load === "added" ? kg : 0));
+    });
+    return { kg: Math.round(total), sets: sets, body: share > 0 && b === null && sets > 0 };
+  }
+
+  // Kilos moved by the gym entries from `from` up to (not including) `to`
+  // (ms), done at a place: "home", "gym" (everything not done at home), or
+  // "all" — here by where it was done, bodyweight work too. Body weight as
+  // bodyOn says for each entry's day. { kg, sets, entries, body }: kg and
+  // sets added up, the entries that counted, and whether any of them
+  // wanted a body weight that isn't there (no weigh-in yet).
+  function moved(log, from, to, at) {
+    var where = placeArg(at), series = weighSeries(log);
+    var out = { kg: 0, sets: 0, entries: 0, body: false };
+    (Array.isArray(log) ? log : []).forEach(function (e) {
+      if (!e || typeof e !== "object" || e.kind !== "gym") return;
+      var t = timeOf(e);
+      if (!(t >= from && t < to) || (where !== "all" && placeOf(e) !== where)) return;
+      var m = entryMoved(e, bodyOn(series, t));
+      if (!m || !m.sets) return;
+      out.kg += m.kg;
+      out.sets += m.sets;
+      out.entries++;
+      if (m.body) out.body = true;
+    });
+    return out;
+  }
+
+  // Kilos moved a week, for the last n weeks up to the one containing now
+  // (1–52; anything else: 8), oldest first: [{ ts, kg, sets, entries }],
+  // ts the Monday 00:00 each week starts. At a place as moved's.
+  function movedWeeks(log, now, n, at) {
+    if (!validTime(now)) return [];
+    var k = Number.isInteger(n) && n >= 1 && n <= 52 ? n : 8, out = [];
+    for (var i = k - 1; i >= 0; i--) {
+      var ws = addWeeks(Number(now), -i), m = moved(log, ws, addWeeks(ws, 1), at);
+      out.push({ ts: ws, kg: m.kg, sets: m.sets, entries: m.entries });
+    }
+    return out;
   }
 
   // A day of an added-weight exercise as an estimated 1-rep max with body
@@ -2168,7 +2364,7 @@ var TRAINING = (function () {
     return ex.p === "chest" ? "push" : (ex.p === "back" ? "pull" : null);
   }
 
-  // What a day starts from in bodyweight mode: the bodyweight exercises
+  // What a day starts from at home with no dumbbell: the bodyweight exercises
   // listed for its groups (data.js, BODYWEIGHT_DEFAULTS) that exist, aren't
   // retired, and on a push or pull day are of that side.
   function bodyStart(day) {
@@ -2183,6 +2379,24 @@ var TRAINING = (function () {
       });
     });
     return out;
+  }
+
+  // What a day starts from at home. With a dumbbell there (cap: the most it
+  // goes to, above 0) the day's own `home` list, or HOME_DEFAULTS of its
+  // groups — the ones that exist, aren't retired, need nothing but a
+  // dumbbell or your body, and count towards it (dayCounts). With none:
+  // bodyStart, the bodyweight list.
+  function homeStart(day, cap) {
+    if (!(cap > 0)) return bodyStart(day);
+    var ids = Array.isArray(day.home) ? day.home
+      : [].concat.apply([], dayGroupsOf(day).map(function (g) { return own(HOME_START, g) && Array.isArray(HOME_START[g]) ? HOME_START[g] : []; }));
+    var seen = dict();
+    return ids.filter(function (id) {
+      var ex = exRec(id);
+      if (!ex || ex.del || ex.retired || seen[id] || (ex.equip !== "bodyweight" && ex.equip !== "dumbbell") || !dayCounts(day, ex)) return false;
+      seen[id] = true;
+      return true;
+    });
   }
 
   // Whether an exercise's sets count towards a day: it belongs to it
@@ -2222,16 +2436,17 @@ var TRAINING = (function () {
   //             "today"     what was logged today is that day's work
   //             "next"      the day after the last one trained
   //             "first"     nothing to go by yet: day 1
-  //   mode    "gym", or "body": bodyweight mode (opts.mode "body")
-  //   days    the rotation: [{ name, groups, last, exercises, skills }]
+  //   mode    "gym", or "home": home mode (opts.mode "home")
+  //   days    the rotation: [{ name, groups, last, lastHome, exercises, skills }]
   //             last       when that day was last trained before today (ms), or null
+  //             lastHome   the same, for a date with something done at home in it
   //             exercises  what it holds (exercise ids), see below
-  //             skills     bodyweight mode: the ladders it trains (area ids); else []
+  //             skills     home mode: the ladders it trains (area ids); else []
   //   items   today's exercises: [{ exId, sets, done, complete }]
   //             sets      the counted sets that exercise had last time (3 if never)
   //             done      its counted sets today
   //             complete  done ≥ sets
-  //   skills  today's skills, bodyweight mode: [{ areaId, done, complete }]
+  //   skills  today's skills, home mode: [{ areaId, done, complete }]
   //             done      the sets logged for that ladder today
   //             complete  done > 0
   //   done    every item and every skill is complete (and there is one)
@@ -2250,42 +2465,50 @@ var TRAINING = (function () {
   // alone, are passed over; then, for any of its groups that leaves empty,
   // the starting list for that group. Today's own list then also takes what
   // was logged today and belongs. Exercises removed from the list or retired
-  // are left out. In bodyweight mode the same, with only bodyweight
-  // exercises (the day's own and those of bodyStart) and its own starting
-  // list. A session that used equipment for the day's work is gym mode's,
-  // one that used none is bodyweight mode's (and gym mode's too, for a day
-  // that never uses any) — so each mode keeps its list while the other is
-  // in use.
+  // are left out. Each mode goes by its own sessions: home mode by what was
+  // done at home (entries marked `at: "home"`, the day's own exercises and
+  // those of bodyStart) and its own starting list (homeStart); gym mode by
+  // everything else — and of that, by the sessions that used equipment for
+  // the day's work, when there are any (two push-up sets after the bench
+  // don't make a bodyweight day of it, and a day never trained with
+  // equipment, abs on the floor, goes by every session). So each mode keeps
+  // its list while the other is in use. Today's sets of an exercise kept
+  // apart at home (homeApart) are counted where they were done.
   //
   // x: the index of the same log, if one is at hand (gymIndex).
-  // opts: { mode: "body", areas: state.areas } for bodyweight mode.
+  // opts: { mode: "home", areas: state.areas, cap: settings.homeKg } for
+  // home mode (cap as suggest's).
   function splitState(log, now, splitId, override, x, opts) {
     var def = splitDef(splitId);
     if (!def || !validTime(now)) return null;
     var o = (opts && typeof opts === "object") ? opts : {};
-    var body = o.mode === "body";
+    var home = o.mode === "home", cap = homeCap(o.cap);
     var days = def.days, n = days.length, t = Number(now);
     var todayKey = dateStr(t), end = nextDay(t), from = addDays(startOfDay(t), -PLAN_LOOKBACK).getTime();
-    var idx = asIndex(x === undefined || x === null ? log : x);
+    var idx = asIndex(x === undefined || x === null ? log : x, "gym"), homeIdx = home ? asIndex(idx, "home") : null;
 
-    // The training dates in reach: each exercise's counted sets, the sets a
-    // quick gym log gave each group, and each skill session's sets with the
-    // group they are for.
+    // The training dates in reach: each exercise's counted sets, at the gym
+    // and at home apart (with the time of its latest entry that day), the
+    // sets a quick gym log gave each group, and each skill session's sets
+    // with the group they are for.
     var dates = dict();
     var dateOf = function (ts) {
-      var k = dateStr(ts), d = dates[k] || (dates[k] = { key: k, ts: ts, ex: [], quick: null, skill: [] });
+      var k = dateStr(ts), d = dates[k] || (dates[k] = { key: k, ts: ts, ex: [], by: dict(), quick: null, skill: [] });
       if (ts > d.ts) d.ts = ts;
       return d;
     };
-    Object.keys(idx.byEx).forEach(function (exId) {
-      var list = idx.byEx[exId].days;
-      for (var k = list.length - 1; k >= 0 && list[k].ts >= from; k--) {
-        if (list[k].ts < end) dateOf(list[k].ts).ex.push({ exId: exId, n: list[k].n, ts: list[k].ts });
-      }
-    });
     (Array.isArray(log) ? log : []).forEach(function (e) {
       var ts = timeOf(e);
       if (!(ts >= from && ts < end)) return;
+      if (e.kind === "gym") {
+        if (!Array.isArray(e.sets) || !exRec(e.exId)) return;
+        var c = hardSets(e);
+        if (!(c > 0)) return;
+        var at = placeOf(e) === "home", d0 = dateOf(ts), key = (at ? "h:" : "g:") + e.exId, it = d0.by[key];
+        if (it) { it.n += c; if (ts > it.ts) it.ts = ts; }
+        else d0.ex.push(d0.by[key] = { exId: e.exId, n: c, ts: ts, home: at });
+        return;
+      }
       if (e.kind === undefined && typeof e.areaId === "string") {
         var sets = hardSets(e), top = topGroups(setWeights(e.areaId, e.step, e.variant));
         if (sets > 0 && top.length) dateOf(ts).skill.push({ areaId: e.areaId, group: top[0], n: sets });
@@ -2342,8 +2565,11 @@ var TRAINING = (function () {
     var belongs = function (day, exId) {
       var ex = exRec(exId);
       if (!ex || ex.del || ex.retired) return false;
-      return body ? ex.equip === "bodyweight" && dayCounts(day, ex) : dayHas(day, ex);
+      return home ? dayCounts(day, ex) : dayHas(day, ex);
     };
+    // Whether an exercise done on a date is this mode's: done at home for
+    // home mode, anywhere else for gym mode.
+    var here = function (it) { return home ? it.home : !it.home; };
     var holds = function (i) {
       var day = days[i], out = [], has = dict();
       var add = function (exId) {
@@ -2351,24 +2577,22 @@ var TRAINING = (function () {
         has[exId] = true;
         out.push(exId);
       };
-      var mine = function (date) { return date.ex.some(function (it) { return belongs(day, it.exId); }); };
-      // A session that used equipment for this day's work is the gym's; one
-      // that used none is bodyweight mode's. So each mode goes by its own
-      // sessions, and a week away from the gym doesn't crowd the gym's
-      // exercises out, nor two push-up sets after the bench decide what a
-      // bodyweight chest day is. A day never trained with equipment (abs on
-      // the floor) is the same in both: gym mode then goes by every session.
+      var mine = function (date) { return date.ex.some(function (it) { return here(it) && belongs(day, it.exId); }); };
+      // Each mode goes by its own sessions, so a week at home doesn't crowd
+      // the gym's exercises out. In gym mode, a session that used equipment
+      // for this day's work beats one that used none: two push-up sets after
+      // the bench don't decide what the day is. A day never trained with
+      // equipment (abs on the floor) goes by every session.
       var geared = function (date) {
         return date.ex.some(function (it) {
           var ex = exRec(it.exId);
-          return !!ex && !ex.del && !ex.retired && ex.equip !== "bodyweight" && dayHas(day, ex);
+          return here(it) && !!ex && !ex.del && !ex.retired && ex.equip !== "bodyweight" && dayHas(day, ex);
         });
       };
       var sessions = seen[i].filter(mine);
-      if (body) sessions = sessions.filter(function (date) { return !geared(date); });
-      else if (sessions.some(geared)) sessions = sessions.filter(geared);
-      sessions.slice(-PLAN_SESSIONS).reverse().forEach(function (date) { date.ex.forEach(function (it) { add(it.exId); }); });
-      var start = body ? bodyStart(day) : startList(day);
+      if (!home && sessions.some(geared)) sessions = sessions.filter(geared);
+      sessions.slice(-PLAN_SESSIONS).reverse().forEach(function (date) { date.ex.forEach(function (it) { if (here(it)) add(it.exId); }); });
+      var start = home ? homeStart(day, cap) : startList(day);
       // No history at all: the starting list as it is written (its order
       // is the order to do it in). Else only what a whole group is missing.
       if (!out.length) start.forEach(add);
@@ -2379,13 +2603,14 @@ var TRAINING = (function () {
       // Then what was logged today and isn't on it yet. After the starting
       // list, not instead of it: a day with no history keeps its list once
       // the first exercise is logged.
-      if (i === index && todayDate) todayDate.ex.forEach(function (it) { add(it.exId); });
+      if (i === index && todayDate) todayDate.ex.forEach(function (it) { if (here(it)) add(it.exId); });
       return out;
     };
 
     var rotation = days.map(function (day, i) {
-      var last = seen[i].length ? seen[i][seen[i].length - 1].ts : null;
-      return { name: String(day.name), groups: dayGroupsOf(day), last: last, exercises: holds(i), skills: body ? daySkills(day, o.areas) : [] };
+      var last = seen[i].length ? seen[i][seen[i].length - 1].ts : null, lastHome = null;
+      seen[i].forEach(function (date) { if (date.ex.some(function (it) { return it.home; })) lastHome = date.ts; });
+      return { name: String(day.name), groups: dayGroupsOf(day), last: last, lastHome: lastHome, exercises: holds(i), skills: home ? daySkills(day, o.areas) : [] };
     });
     var setsToday = dict();
     if (todayDate) todayDate.skill.forEach(function (sk) { setsToday[sk.areaId] = (setsToday[sk.areaId] || 0) + sk.n; });
@@ -2395,11 +2620,11 @@ var TRAINING = (function () {
     });
     var isDone = function (it) { return it.complete; };
     var items = rotation[index].exercises.map(function (exId) {
-      var it = setsOn(idx, exId, todayKey, end);
+      var it = setsOn(home && homeApart(exId) ? homeIdx : idx, exId, todayKey, end);
       return { exId: exId, sets: it.sets, done: it.done, complete: it.done >= it.sets };
     });
     return {
-      id: splitId, name: String(def.name), mode: body ? "body" : "gym", index: index, source: source,
+      id: splitId, name: String(def.name), mode: home ? "home" : "gym", index: index, source: source,
       days: rotation, items: items, skills: skills,
       done: items.length + skills.length > 0 && items.every(isDone) && skills.every(isDone)
     };
@@ -2944,6 +3169,13 @@ var TRAINING = (function () {
     eachSide: eachSide,
     toFailure: toFailure,
     bodyShare: bodyShare,
+    bwShare: bwShare,
+    entryMoved: entryMoved,
+    moved: moved,
+    movedWeeks: movedWeeks,
+    homeApart: homeApart,
+    placeOf: placeOf,
+    HOME_TOP_REPS: HOME_TOP_REPS,
     bodyBest: bodyBest,
     fixedTime: function (exId) { return fixedTime(exRec(exId)); },
     circuitOf: circuitOf,

@@ -209,10 +209,10 @@ GYM.forEach(e => {
   check("the timed exercises: the plank 20–60 s, the hold till failure 20–120 s, the six of the abs circuit at a set time (20 s a side, 40 s), the wall sit 20–60 s",
     same(GYM.filter(e => e.timed).map(e => [e.id, e.lo, e.hi]), [["plank", 20, 60], ["hold_failure", 20, 120],
       ["star_crunch", 20, 20], ["leg_flutter", 40, 40], ["bicycle", 40, 40], ["plank_knee_elbow", 20, 20], ["boat_hold", 40, 40], ["seated_in_out", 40, 40], ["wall_sit", 20, 60]]));
-  check("kg per hand: the dumbbell-in-each-hand and one-arm exercises, not the goblet squat",
+  check("kg per hand: the dumbbell-in-each-hand and one-arm exercises, not the goblet squat, nor the two held in one (the overhead extension, the one-leg deadlift)",
     same(GYM.filter(e => e.perHand).map(e => e.id),
-      ["bench_db", "incline_db", "row_db", "row_chest_db", "ohp_db", "lateral_db", "rear_fly_db", "curl_db", "hammer_db",
-        "wrist_curl_db", "wrist_curl_rev_db", "bulgarian_db", "split_squat_db"]));
+      ["bench_db", "incline_db", "floor_press_db", "row_db", "row_chest_db", "ohp_db", "lateral_db", "rear_fly_db", "curl_db", "hammer_db",
+        "wrist_curl_db", "wrist_curl_rev_db", "bulgarian_db", "split_squat_db"]), J(GYM.filter(e => e.perHand).map(e => e.id)));
   check("added weight: dips, chin-up, pull-up, back extension, bench dips, weighted knee raise · assisted: the pull-up machine · " +
     "bodyweight only: the push-ups (the pike one too), ab wheel, plank, the floor or hanging abs work, and the legs done without a gym",
     same(["added", "assist", "bw"].map(l => GYM.filter(e => e.load === l).map(e => e.id)),
@@ -230,6 +230,9 @@ GYM.forEach(e => {
   const groupsOf = id => byId[id] ? [byId[id].p].concat(Array.from(byId[id].s)) : null;
   check("deadlift: back + ½ legs · Romanian deadlift: legs + ½ back",
     same(groupsOf("deadlift"), ["back", "legs"]) && same(groupsOf("rdl_bb"), ["legs", "back"]));
+  check("the floor press counts like a bench press · the one-leg deadlift like the Romanian · the dumbbell overhead extension for arms alone",
+    same(groupsOf("floor_press_db"), groupsOf("bench_db")) && same(groupsOf("rdl_1leg_db"), groupsOf("rdl_bb")) && same(groupsOf("oh_ext_db"), ["arms"]) &&
+    ["floor_press_db", "oh_ext_db", "rdl_1leg_db"].every(id => byId[id].equip === "dumbbell" && byId[id].load === "ext"));
   check("squats, leg press and isolation lifts count for their own group only",
     ["squat_bb", "leg_press", "hack_squat", "goblet_squat", "leg_curl", "leg_ext", "pec_deck", "lateral_db", "curl_db", "pushdown", "crunch_cable"]
       .every(id => same(groupsOf(id), [byId[id].p])));
@@ -258,7 +261,9 @@ section("frozen gym ids (they live in stored logs)");
     // milo-v27
     "star_crunch", "leg_flutter", "bicycle", "plank_knee_elbow", "boat_hold", "seated_in_out",
     // milo-v30
-    "pushup_pike", "lunge_bw", "calf_raise_bw", "wall_sit"
+    "pushup_pike", "lunge_bw", "calf_raise_bw", "wall_sit",
+    // milo-v35
+    "floor_press_db", "oh_ext_db", "rdl_1leg_db"
   ];
   const ids = GYM.map(e => e.id);
   const gone = FROZEN.filter(id => ids.indexOf(id) === -1);
@@ -350,6 +355,15 @@ section("weekly splits");
         return !(d.groups.indexOf(e.p) !== -1 || (d.side && (e.p === "shoulders" || e.p === "arms") && SIDE[id] === d.side));
       });
       check(tag + ": starts from 3 to 8 exercises of its own, none retired, none twice", start.length >= 3 && start.length <= 8 && !bad.length && new Set(start).size === start.length, bad.join(", ") + " " + start.length);
+      if (d.home !== undefined) {
+        const home = Array.isArray(d.home) ? Array.from(d.home) : [];
+        const hBad = home.filter(id => {
+          const e = byId(id);
+          if (!e || GYM_RETIRED.indexOf(id) !== -1 || (e.equip !== "bodyweight" && e.equip !== "dumbbell")) return true;
+          return !(d.groups.indexOf(e.p) !== -1 || (d.side && (e.p === "shoulders" || e.p === "arms") && SIDE[id] === d.side));
+        });
+        check(tag + ": at home, 3 to 8 bodyweight or dumbbell exercises of its own, none retired, none twice", home.length >= 3 && home.length <= 8 && !hBad.length && new Set(home).size === home.length, hBad.join(", ") + " " + home.length);
+      }
       d.groups.forEach(g => all.add(g));
       if (d.side) { all.add("shoulders"); all.add("arms"); }
     });
@@ -362,6 +376,9 @@ section("weekly splits");
   const restBad = keys(REST).filter(id => !byId(id) || !(Number.isInteger(REST[id]) && REST[id] >= 5 && REST[id] <= 600));
   check("rests of their own: catalogue exercises, 5 to 600 whole seconds", !restBad.length, restBad.join(", "));
   eq("the abs circuit rests 20 seconds", GROUP_DEFAULTS.abs.map(id => REST[id]), [20, 20, 20, 20, 20, 20]);
+  eq("push / pull / legs has a home list for every day, the same for both halves", SPLITS.ppl6.days.map(d => Array.isArray(d.home)), [true, true, true, true, true, true]);
+  check("…and the same for both halves", same(SPLITS.ppl6.days.slice(0, 3).map(d => Array.from(d.home)), SPLITS.ppl6.days.slice(3).map(d => Array.from(d.home))));
+  eq("the dumbbell overhead extension is a push exercise", SIDE.oh_ext_db, "push");
 }
 
 section("circuits and each-side exercises");
@@ -395,9 +412,9 @@ section("circuits and each-side exercises");
   check("a time of your own for one of them is kept as it is typed", Array.from(CIRCUITS[0]).every(id => same(M.sanitizeExercise({ id, inc: null, lo: 35, hi: 35, note: "", mts: 3 }), { id, inc: null, lo: 35, hi: 35, note: "", mts: 3 })));
 }
 
-section("bodyweight mode: what each group starts from, and the skills' sides");
+section("home mode: what each group starts from, and the skills' sides");
 {
-  const BODY = page.get("BODYWEIGHT_DEFAULTS"), SKILL_SIDE = page.get("SKILL_SIDE"), AREAS = page.get("AREAS"), AREA_GROUPS = page.get("AREA_GROUPS");
+  const BODY = page.get("BODYWEIGHT_DEFAULTS"), HOME = page.get("HOME_DEFAULTS"), SKILL_SIDE = page.get("SKILL_SIDE"), AREAS = page.get("AREAS"), AREA_GROUPS = page.get("AREA_GROUPS");
   const eq = (name, got, want) => check(name, same(got, want), "expected " + J(want) + "\n       got      " + J(got));
   const byId = id => GYM.find(e => e.id === id);
   check("lists MODEL.GROUPS, in that order", same(keys(BODY), GROUPS), J(keys(BODY)));
@@ -411,6 +428,22 @@ section("bodyweight mode: what each group starts from, and the skills' sides");
     ["chest", "back", "shoulders", "arms", "legs"].map(g => Array.from(BODY[g])),
     [["pushup_std", "pushup_decline", "dips"], ["pullup_std", "chinup_w"], ["pushup_pike"], ["bench_dips", "pushup_close", "chinup_w"], ["lunge_bw", "calf_raise_bw", "wall_sit"]]);
   eq("abs: the floor circuit, as in gym mode", Array.from(BODY.abs), Array.from(GROUP_DEFAULTS.abs));
+  check("with a dumbbell: lists MODEL.GROUPS, in that order", same(keys(HOME), GROUPS), J(keys(HOME)));
+  GROUPS.forEach(g => {
+    const list = Array.from(HOME[g] || []);
+    const bad = list.filter(id => { const e = byId(id); return !e || (e.equip !== "bodyweight" && e.equip !== "dumbbell") || GYM_RETIRED.indexOf(id) !== -1 || !(e.p === g || Array.from(e.s).indexOf(g) !== -1); });
+    check(g + ", with a dumbbell: 1 to 8 bodyweight or dumbbell exercises that train it, none retired, none twice", list.length >= 1 && list.length <= 8 && !bad.length && new Set(list).size === list.length, bad.join(", ") + " " + list.length);
+    check(g + ", with a dumbbell: every one an exercise of this group itself (no day borrows another's)", list.every(id => byId(id).p === g), list.join(", "));
+  });
+  eq("with a dumbbell — chest: push-up, floor press, decline push-up · back: pull-up, one-arm row, chin-up · shoulders: press, lateral raise, pike push-up, rear-delt fly · arms: curl, overhead extension, hammer curl, bench dips · legs: Bulgarian split squat, one-leg deadlift, goblet squat, calf raise",
+    ["chest", "back", "shoulders", "arms", "legs"].map(g => Array.from(HOME[g])),
+    [["pushup_std", "floor_press_db", "pushup_decline"], ["pullup_std", "row_db", "chinup_w"], ["ohp_db", "lateral_db", "pushup_pike", "rear_fly_db"],
+      ["curl_db", "oh_ext_db", "hammer_db", "bench_dips"], ["bulgarian_db", "rdl_1leg_db", "goblet_squat", "calf_raise_bw"]]);
+  eq("…abs: the floor circuit", Array.from(HOME.abs), Array.from(GROUP_DEFAULTS.abs));
+  const BW_SHARE = page.get("BODYWEIGHT_SHARE");
+  const bwBad = keys(BW_SHARE).filter(id => !byId(id) || byId(id).load !== "bw" || byId(id).timed || !(BW_SHARE[id] > 0 && BW_SHARE[id] <= 1));
+  check("the share of body weight a rep moves: bodyweight-only exercises of the catalogue, not timed, above 0 and at most 1", !bwBad.length, bwBad.join(", "));
+  eq("…the push-ups: 0.64 of it, 0.70 with the feet raised", keys(BW_SHARE).map(id => id + ":" + BW_SHARE[id]), ["pushup_std:0.64", "pushup_close:0.64", "pushup_wide:0.64", "pushup_decline:0.7"]);
   const areaIds = Array.from(AREAS).map(a => a.id);
   const sideBad = keys(SKILL_SIDE).filter(id => areaIds.indexOf(id) === -1 || ["push", "pull"].indexOf(SKILL_SIDE[id]) === -1);
   check("skill sides: ladders of AREAS, push or pull", !sideBad.length, sideBad.join(", "));
