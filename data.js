@@ -987,14 +987,6 @@ const AREAS = [
   }
 ];
 
-/* Standard-progress labels used by the tracker (index 0–3). */
-const STANDARD_STATES = [
-  { key: "working", label: "Working on it", short: "—" },
-  { key: "beginner", label: "Beginner standard met", short: "B" },
-  { key: "intermediate", label: "Intermediate standard met", short: "I" },
-  { key: "progression", label: "Progression standard met", short: "P" }
-];
-
 /* ============================================================
    Variations — alternatives you can swap in for the main step.
 

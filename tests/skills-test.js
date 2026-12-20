@@ -69,4 +69,13 @@ section("the standard the gym's sets meet");
   eq("2 × 10 at the gym tops step 5", T.twinStandard([G(D(9), "pullup_std", [10, 10, 8], 0)], "pullup", 5).met, 3);
 }
 
+section("one kilos rule: a weight logged per hand is two (milo-v37)");
+{
+  T.useExercises([{ id: "x_vest", name: "Weighted step-up", group: "legs", sec: [], equip: "dumbbell", load: "added", timed: false, perHand: true, inc: 2, lo: 8, hi: 12, note: "", del: false, mts: 1 }]);
+  const e = G(D(2), "x_vest", [10, 10], 8);
+  const day = T.gymIndex([e]).byEx.x_vest.days[0];
+  eq("the day's kg and the kilos moved agree: 2 × 10 × 8 kg × 2 hands = 320", [day.load, T.entryMoved(e, null).kg], [320, 320]);
+  T.useExercises([]);
+}
+
 h.done(__filename);

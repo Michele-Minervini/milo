@@ -874,8 +874,19 @@ var TRAINING = (function () {
   // Workouts in the week containing now, up to and including today.
   function workoutsInWeek(log, now) {
     if (!validTime(now)) return 0;
-    var from = weekStart(now), days = workoutDayMap(log, nextDay(now));
-    return Object.keys(days).filter(function (k) { return days[k] >= from; }).length;
+    return workoutsPerWeek(log, nextDay(now))[weekStart(now)] || 0;
+  }
+
+  // { Monday 00:00 (ms): workouts that week } for the workout days before
+  // `until` (workoutDayMap). One count for the streak, this week's number,
+  // the weekly goal and the week in review.
+  function workoutsPerWeek(log, until) {
+    var days = workoutDayMap(log, until), per = dict();
+    Object.keys(days).forEach(function (k) {
+      var w = weekStart(days[k]);
+      per[w] = (per[w] || 0) + 1;
+    });
+    return per;
   }
 
   // Every workout in the log (days after today included: they are logged).
@@ -889,11 +900,7 @@ var TRAINING = (function () {
   // after today don't count.
   function weekStreak(log, now) {
     if (!validTime(now)) return 0;
-    var days = workoutDayMap(log, nextDay(now)), perWeek = dict();
-    Object.keys(days).forEach(function (k) {
-      var w = weekStart(days[k]);
-      perWeek[w] = (perWeek[w] || 0) + 1;
-    });
+    var perWeek = workoutsPerWeek(log, nextDay(now));
     var w = weekStart(now), n = 0;
     if (!((perWeek[w] || 0) >= STREAK_WORKOUTS)) w = addWeeks(w, -1);
     // Each step goes back one week; weeks without enough workouts end it.
@@ -1970,8 +1977,10 @@ var TRAINING = (function () {
       sets++;
       if (ex.timed || !ex.known || ex.load === "assist") return;
       var r = num(x), kg = kgAt(e, i, ex);
-      if (ex.load === "ext") total += r * kg * (ex.perHand ? 2 : 1);
-      else total += r * ((share > 0 && b !== null ? share * b : 0) + (ex.load === "added" ? kg : 0));
+      // A weight logged per hand is two of them, as in the day's kg (walkExercise).
+      var hands = ex.perHand ? 2 : 1;
+      if (ex.load === "ext") total += r * kg * hands;
+      else total += r * ((share > 0 && b !== null ? share * b : 0) + (ex.load === "added" ? kg * hands : 0));
     });
     return { kg: Math.round(total), sets: sets, body: share > 0 && b === null && sets > 0 };
   }
@@ -2033,8 +2042,7 @@ var TRAINING = (function () {
     var until = Math.min(end, nextDay(t)), list = Array.isArray(log) ? log : [], done = 0;
     var ex = goal.k === "reps" && typeof goal.ex === "string" ? goal.ex : null;
     if (goal.k === "days") {
-      var days = workoutDayMap(list, until);
-      Object.keys(days).forEach(function (k) { if (days[k] >= start) done++; });
+      done = until > start ? workoutsPerWeek(list, until)[start] || 0 : 0;
     } else if (goal.k === "kg") {
       done = until > start ? moved(list, start, until, "home").kg : 0;
     } else {
@@ -2404,11 +2412,29 @@ var TRAINING = (function () {
   // Whether an exercise belongs to a day of a split: its own group is one of
   // the day's, or the day is a push / pull day and the exercise is a
   // shoulder or arm one of that side (one that has no side counts on both).
-  function dayHas(day, ex) {
-    if (!ex || !isGroup(ex.p) || !Array.isArray(day.groups)) return false;
-    if (day.groups.indexOf(ex.p) !== -1) return true;
-    if (!day.side || (ex.p !== "shoulders" && ex.p !== "arms")) return false;
-    return !own(SPLIT_SIDES, ex.id) || SPLIT_SIDES[ex.id] === day.side;
+  function dayHas(day, ex) { return !!ex && dayTakes(day, ex.p, SPLIT_SIDES, ex.id); }
+
+  // Whether a day takes something whose main group is `group`: the day
+  // lists the group, or — on a push or pull day — the group is shoulders or
+  // arms and its side (sides[id]: SPLIT_SIDES for exercises, SKILL_SIDES
+  // for skills) is the day's, or not given (then both days take it).
+  function dayTakes(day, group, sides, id) {
+    if (!isGroup(group) || !day || !Array.isArray(day.groups)) return false;
+    if (day.groups.indexOf(group) !== -1) return true;
+    if (!day.side || (group !== "shoulders" && group !== "arms")) return false;
+    return !own(sides, id) || sides[id] === day.side;
+  }
+
+  // The ids of a list, in order and once each, that are exercises of the
+  // catalogue or your own, not deleted or retired, and pass ok(ex).
+  function liveIds(ids, ok) {
+    var seen = dict();
+    return (Array.isArray(ids) ? ids : []).filter(function (id) {
+      var ex = exRec(id);
+      if (!ex || ex.del || ex.retired || seen[id] || !ok(ex)) return false;
+      seen[id] = true;
+      return true;
+    });
   }
 
   // What a day starts from before it has a history: its `start` list, or its
@@ -2416,13 +2442,7 @@ var TRAINING = (function () {
   function startList(day) {
     var ids = Array.isArray(day.start) ? day.start
       : [].concat.apply([], (Array.isArray(day.groups) ? day.groups : []).map(function (g) { return own(START, g) ? START[g] : []; }));
-    var seen = dict();
-    return ids.filter(function (id) {
-      var ex = exRec(id);
-      if (!ex || ex.del || ex.retired || seen[id] || !dayHas(day, ex)) return false;
-      seen[id] = true;
-      return true;
-    });
+    return liveIds(ids, function (ex) { return dayHas(day, ex); });
   }
 
   // The side of a push / pull split an exercise is on: its own (SPLIT_SIDE),
@@ -2436,17 +2456,8 @@ var TRAINING = (function () {
   // listed for its groups (data.js, BODYWEIGHT_DEFAULTS) that exist, aren't
   // retired, and on a push or pull day are of that side.
   function bodyStart(day) {
-    var out = [], has = dict();
-    dayGroupsOf(day).forEach(function (g) {
-      (own(BODY_START, g) && Array.isArray(BODY_START[g]) ? BODY_START[g] : []).forEach(function (id) {
-        var ex = exRec(id);
-        if (!ex || has[id] || ex.del || ex.retired || ex.equip !== "bodyweight") return;
-        if (day.side && sideOf(ex) && sideOf(ex) !== day.side) return;
-        has[id] = true;
-        out.push(id);
-      });
-    });
-    return out;
+    var ids = [].concat.apply([], dayGroupsOf(day).map(function (g) { return own(BODY_START, g) && Array.isArray(BODY_START[g]) ? BODY_START[g] : []; }));
+    return liveIds(ids, function (ex) { return ex.equip === "bodyweight" && !(day.side && sideOf(ex) && sideOf(ex) !== day.side); });
   }
 
   // What a day starts from at home. With a dumbbell there (cap: the most it
@@ -2458,13 +2469,7 @@ var TRAINING = (function () {
     if (!(cap > 0)) return bodyStart(day);
     var ids = Array.isArray(day.home) ? day.home
       : [].concat.apply([], dayGroupsOf(day).map(function (g) { return own(HOME_START, g) && Array.isArray(HOME_START[g]) ? HOME_START[g] : []; }));
-    var seen = dict();
-    return ids.filter(function (id) {
-      var ex = exRec(id);
-      if (!ex || ex.del || ex.retired || seen[id] || (ex.equip !== "bodyweight" && ex.equip !== "dumbbell") || !dayCounts(day, ex)) return false;
-      seen[id] = true;
-      return true;
-    });
+    return liveIds(ids, function (ex) { return (ex.equip === "bodyweight" || ex.equip === "dumbbell") && dayCounts(day, ex); });
   }
 
   // Whether an exercise's sets count towards a day: it belongs to it
@@ -2476,12 +2481,7 @@ var TRAINING = (function () {
   }
 
   // Whether a skill set whose main group is `group` counts towards a day.
-  function dayHasSkill(day, group, areaId) {
-    if (!isGroup(group) || !Array.isArray(day.groups)) return false;
-    if (day.groups.indexOf(group) !== -1) return true;
-    if (!day.side || (group !== "shoulders" && group !== "arms")) return false;
-    return !own(SKILL_SIDES, areaId) || SKILL_SIDES[areaId] === day.side;
-  }
+  function dayHasSkill(day, group, areaId) { return dayTakes(day, group, SKILL_SIDES, areaId); }
 
   // The step a ladder is on (areas: state.areas; step 1 where that says
   // nothing).
@@ -2833,13 +2833,7 @@ var TRAINING = (function () {
   // have set one (useExercises), else the catalogue's first. Any length.
   function circuitList() {
     var raw = ownCircuit !== null ? ownCircuit : (Array.isArray(CIRCUITS) && Array.isArray(CIRCUITS[0]) ? CIRCUITS[0] : []);
-    var has = dict();
-    return raw.filter(function (id) {
-      var e = exRec(id);
-      if (!e || has[id] || !e.timed || e.del || e.retired) return false;
-      has[id] = true;
-      return true;
-    });
+    return liveIds(raw, function (e) { return e.timed; });
   }
   // Whether your circuit is your own (set and kept in settings) rather than
   // the catalogue's.
@@ -2853,7 +2847,7 @@ var TRAINING = (function () {
     (Array.isArray(CIRCUITS) ? CIRCUITS : []).forEach(function (c, i) {
       if (!found && (i > 0 || ownCircuit === null) && Array.isArray(c) && c.indexOf(exId) !== -1) found = c;
     });
-    var list = found ? found.filter(function (id) { var e = exRec(id); return !!e && e.timed && !e.del && !e.retired; }) : circuitList();
+    var list = found ? liveIds(found, function (e) { return e.timed; }) : circuitList();
     return list.length > 1 && list.indexOf(exId) !== -1 ? list : null;
   }
 
@@ -2975,12 +2969,8 @@ var TRAINING = (function () {
     var list = Array.isArray(log) ? log : [];
 
     // Training days, once: every week's count comes from this.
-    var days = workoutDayMap(list, until), perWeekN = dict(), first = Infinity;
-    Object.keys(days).forEach(function (k) {
-      var w = weekStart(days[k]);
-      perWeekN[w] = (perWeekN[w] || 0) + 1;
-      if (days[k] < first) first = days[k];
-    });
+    var perWeekN = workoutsPerWeek(list, until), first = Infinity;
+    Object.keys(perWeekN).forEach(function (w) { if (Number(w) < first) first = Number(w); });
     var weekSets = function (w) { var v = weekVolume(list, w), n = 0; GROUPS.forEach(function (g) { n += v[g]; }); return quarter(n); };
     var before = [];
     for (var i = 1; i <= 4; i++) { var w = addWeeks(start, -i); if (addWeeks(w, 1) > first) before.push(w); }

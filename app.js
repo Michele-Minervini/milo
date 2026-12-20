@@ -1260,17 +1260,19 @@
   }
 
   // This week, group by group: sets, target, zone, and where an even pace
-  // would be by now. standing: "target" (in the range or above it), "pace"
-  // (short of the target but at or past an even pace), or "behind".
+  // would be by now. standing (TRAINING.paceZone): "target" (in the range or
+  // above it), "pace" (short of the target but at or past an even pace), or
+  // "behind" (none yet counts as behind).
+  var STANDING = { on: "target", above: "target", onpace: "pace", behind: "behind", none: "behind" };
   function weekState(now) {
     var rows = TRAINING.weekSummary(state.log, now, state.settings.vol);
     var by = {};
     rows.forEach(function (r) {
       r.pace = TRAINING.pace(r.lo, now);
-      r.standing = (r.zone === "on" || r.zone === "above") ? "target" : (r.sets > 0 && r.sets >= r.pace ? "pace" : "behind");
+      r.standing = STANDING[TRAINING.paceZone(r.sets, r.lo, r.hi, now)];
       by[r.group] = r;
     });
-    return { rows: rows, by: by };
+    return { rows: rows, by: by, now: now };
   }
 
   // A device with nothing on it yet: no log, every ladder at the start, no sync.
@@ -1348,14 +1350,11 @@
     } else {
       text = fmtSets(n.sets) + " of " + n.lo + " sets, with " + n.daysLeft + (n.daysLeft === 1 ? " day" : " days") + " left this week.";
     }
-    var plan = todaysPlan(), idx = -1;
-    if (!plan.every(function (p) { return p.done; })) {
-      plan.forEach(function (p, i) {
-        if (idx !== -1 || p.done) return;
-        var w = TRAINING.setWeights(p.areaId, p.step, "");
-        if (w[g] >= 1) idx = i;
-      });
-    }
+    // The first move still to do that trains the group (TRAINING.sessionFeeder;
+    // a done one is left out but keeps its place, for "starts with").
+    var plan = todaysPlan();
+    var feeder = TRAINING.sessionFeeder(g, plan.map(function (p) { return p.done ? null : p.areaId; }), state.areas);
+    var idx = feeder ? feeder.index : -1;
     // With a gym split: is that group part of today's day, and still to do?
     var gp = gymPlan(), planned = !!gp && !gp.done && gp.days[gp.index].groups.indexOf(g) !== -1;
     var inner = '<span class="swatch"></span><span class="nd-text"><b>' + esc(groupName(g)) + ":</b> " + esc(text) +
@@ -2255,13 +2254,14 @@
     return helpers.length ? "Helped by " + helpers.map(function (f) { return esc(shortAreaName(AREAS[areaIndexById(f.areaId)])); }).join(", ") : "";
   }
 
+  // Body's one sentence: TRAINING.verdict, the same sets and standings as
+  // the bars (furthest behind first).
   function verdictHTML(ws) {
-    var of = function (k) { return MODEL.GROUPS.filter(function (g) { return ws.by[g].standing === k; }); };
-    var behind = of("behind").sort(function (a, b) { return ws.by[a].sets / ws.by[a].lo - ws.by[b].sets / ws.by[b].lo; });
+    var v = TRAINING.verdict(state.log, ws.now, state.settings.vol);
     var part = function (label, list) {
       return list.length ? "<span><b>" + label + ":</b> " + list.map(function (g) { return esc(groupName(g)); }).join(", ") + ".</span> " : "";
     };
-    return '<p class="verdict">' + part("On target", of("target")) + part("On pace", of("pace")) + part("Behind", behind) + "</p>";
+    return '<p class="verdict">' + part("On target", v.on) + part("On pace", v.onPace) + part("Behind", v.behind) + "</p>";
   }
 
   // A group's main gym exercise, as its card names it: "Back squat: 5 × 43.25

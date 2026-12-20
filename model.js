@@ -647,7 +647,6 @@ var MODEL = (function () {
     entry.mts = stamp(cur ? cur.mts : 0);
     return { entry: entry, replaces: cur, changed: true };
   }
-  function sortByTsId(list) { return list.sort(function (x, y) { return (x.ts - y.ts) || cmp(x.id, y.id); }); }
 
   // Keep one record per id, the one `wins(candidate, current)` prefers.
   function dedupeById(list, wins) {
@@ -662,7 +661,7 @@ var MODEL = (function () {
   function collapseTombstones(list) {
     var byId = dict();
     list.forEach(function (t) { if (!byId[t.id] || t.ts > byId[t.id].ts) byId[t.id] = { id: t.id, ts: t.ts }; });
-    return sortByTsId(Object.keys(byId).map(function (id) { return byId[id]; }));
+    return sortLog(Object.keys(byId).map(function (id) { return byId[id]; }));
   }
   function tombIndex(deleted) {
     var t = dict();
@@ -688,7 +687,7 @@ var MODEL = (function () {
       var prev = byWhat[key];
       if (!prev || m.ts < prev.ts || (m.ts === prev.ts && m.id < prev.id)) byWhat[key] = m;
     });
-    return sortByTsId(Object.keys(byWhat).map(function (k) { return byWhat[k]; }));
+    return sortLog(Object.keys(byWhat).map(function (k) { return byWhat[k]; }));
   }
   // One snapshot per day, component-wise maximum; sorted by day.
   function collapseSnapshots(list) {
