@@ -3417,16 +3417,19 @@
     var step = a.steps[m.step - 1];
     var txt = m.type === "master" ? "Mastered " + esc(shortAreaName(a)) + " &#8212; all ten steps"
       : "Reached step " + m.step + ": " + esc(step ? step.name : "");
-    return '<div class="hitem ms" data-kind="bw" style="--area:' + areaColorVar(a) + '">' +
+    return '<div class="hitem ms" data-kind="skills" style="--area:' + areaColorVar(a) + '">' +
       '<span class="hopen"><span class="hswatch"></span><span class="hinfo"><span class="hname">' + ico("&#127941;") + txt + "</span>" +
       '<span class="hsets">' + esc(shortAreaName(a)) + " &middot; milestone</span></span></span></div>";
   }
 
-  // "gym" = quick logs and gym exercises; "bw" = skill sessions. Weigh-ins
-  // and kinds this version doesn't know show under All only.
+  // History's filter: "gym" = gym exercises done at the gym (and quick
+  // logs), "home" = gym exercises done at home, "skills" = skill sessions
+  // (and the ladders' milestones). Weigh-ins and kinds this version doesn't
+  // know show under All only.
   function entryFilterKind(e) {
-    if (!e.kind) return "bw";
-    if (e.kind === "quick" || e.kind === "gym") return "gym";
+    if (!e.kind) return "skills";
+    if (e.kind === "gym") return e.at === "home" ? "home" : "gym";
+    if (e.kind === "quick") return "gym";
     return "other";
   }
 
@@ -3503,7 +3506,7 @@
       var items = state.log.filter(function (e) {
         return e.ts >= from && (f === "all" || entryFilterKind(e) === f);
       }).map(function (e) { return { ts: e.ts, html: entryRowHTML(e) }; });
-      if (f !== "gym") {
+      if (f === "all" || f === "skills") {
         items = items.concat(state.milestones.filter(function (m) { return m.ts >= from; })
           .map(function (m) { return { ts: m.ts, html: milestoneRowHTML(m) }; }));
       }
@@ -3528,7 +3531,7 @@
       '<span class="wn-text"><b>Week in review</b> &middot; volume, progress, habits, body weight</span><span class="chev" aria-hidden="true">&#8250;</span></button></div>' : "";
     host.innerHTML = stats + recLine + reviewLine + calendarHTML(now) +
       '<div class="hfilter"><h3 class="sect">By day</h3>' +
-      (any ? '<div class="chips" role="group" aria-label="Show" style="--area:var(--accent)">' + chip("all", "All") + chip("gym", "Gym") + chip("bw", "Bodyweight") + "</div>" : "") +
+      (any ? '<div class="chips" role="group" aria-label="Show" style="--area:var(--accent)">' + chip("all", "All") + chip("gym", "Gym") + chip("home", "&#127968; Home") + chip("skills", "Skills") + "</div>" : "") +
       "</div>" + list;
 
     var on = function (id, fn) { var b = $(id, host); if (b) b.addEventListener("click", fn); };

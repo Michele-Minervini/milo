@@ -106,7 +106,7 @@ Four tabs along the bottom, with **＋ Log** in the middle of them:
 - **History.** Workouts this week, your week streak (weeks in a row with 2 or
   more workouts) and your total; a month calendar with a dot per muscle group
   trained; your **records** of the last 30 days (tap for the whole list, with
-  the skill milestones); and every workout by day (All / Gym / Bodyweight),
+  the skill milestones); and every workout by day (All / Gym / Home / Skills),
   with a 🏆 on the set that was a record. Tap an entry to change or delete it.
 - **＋ Log.** Today's session moves in one tap, any other skill, a **gym
   exercise**, or a **weigh-in**. (The quick gym log, just the working sets per
