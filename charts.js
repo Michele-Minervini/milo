@@ -15,7 +15,7 @@
 var CHARTS = (function () {
   "use strict";
 
-  var BUILD = "milo-v37";
+  var BUILD = "milo-v38";
 
   // Words, dates and numbers come from ui.js.
   var esc = UI.esc, fmtInt = UI.fmtInt, fmtSets = UI.fmtSets, setsWord = UI.setsWord, dayMonth = UI.dayMonth,

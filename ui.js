@@ -16,7 +16,7 @@
 var UI = (function () {
   "use strict";
 
-  var BUILD = "milo-v37";
+  var BUILD = "milo-v38";
 
   // Dates and limits come from model.js.
   var nowMs = MODEL.nowMs, pad2 = MODEL.pad2, dateStr = MODEL.dateStr, dateFromKey = MODEL.dateFromKey,

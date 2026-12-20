@@ -16,7 +16,7 @@
 var REPORT = (function () {
   "use strict";
 
-  var BUILD = "milo-v37";
+  var BUILD = "milo-v38";
 
   // Dates come from model.js, words from ui.js, charts from charts.js.
   var dayDelta = MODEL.dayDelta;
