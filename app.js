@@ -1841,7 +1841,7 @@
 
   function weekEmptyHTML() {
     return '<div class="today-card wk"><h2 class="today-title">This week</h2>' +
-      '<p class="wk-empty">Nothing logged yet. Tap <b>&#65291; Log</b> below after a workout: a quick gym log or a skill session. Both count.</p></div>';
+      '<p class="wk-empty">Nothing logged yet. Tap <b>&#65291; Log</b> below after a workout: a gym exercise or a skill session. Both count.</p></div>';
   }
 
   function weekCardHTML(ws, now) {
@@ -2370,7 +2370,7 @@
     }).join("");
     return '<div class="today-card bodyempty">' +
       '<h3 class="today-title">Your six muscle groups, week by week</h3>' +
-      "<p>Each week Body adds up the hard sets you log for chest, back, shoulders, arms, abs and legs, and shows how close each one is to its target. Quick gym logs and skill sessions both count.</p>" +
+      "<p>Each week Body adds up the hard sets you log for chest, back, shoulders, arms, abs and legs, and shows how close each one is to its target. Gym exercises and skill sessions both count.</p>" +
       '<div class="stdtable">' + rows + "</div>" +
       '<p class="hint">You can change the targets in Settings.</p>' +
       '<button class="btn primary wide" id="bodyLogBtn" type="button">&#65291; Log a workout</button></div>';
@@ -2527,7 +2527,7 @@
   function groupProgressHTML(g, now) {
     var p = TRAINING.progress(gym(), now)[g], name = groupName(g).toLowerCase();
     if (!p.list.length) {
-      return '<p class="empty-line">No gym exercise for ' + esc(name) + " yet this week. Skill sessions and quick gym logs count on the bar above, " +
+      return '<p class="empty-line">No gym exercise for ' + esc(name) + " yet this week. Skill sessions count on the bar above too, " +
         "but only a gym exercise can be set against its last time.</p>";
     }
     var line = progressLineHTML(p);
@@ -2647,7 +2647,7 @@
       (liftRows ? "<h4>Gym exercises, last 8 weeks</h4>" + '<div class="librows">' + liftRows + "</div>" : "") +
       "<h4>Skills that train it</h4>" + '<div class="librows">' + feeds + "</div>" +
       "</div>" +
-      '<div class="sheet-foot"><button class="btn primary wide" id="groupLogBtn" type="button">&#65291; Log ' + SET_WORD[g] + " sets</button></div>";
+      '<div class="sheet-foot"><button class="btn primary wide" id="groupLogBtn" type="button">&#65291; Log ' + (/^[aeiou]/.test(SET_WORD[g]) ? "an " : "a ") + SET_WORD[g] + " exercise</button></div>";
   }
 
   function openVolInfo() { pushView({ t: "volinfo" }); }
@@ -2676,7 +2676,7 @@
       "in a gym exercise every set counts unless you tap its number to make it <b>W</b>, a warm-up.</p>" +
       "<h4>Helpers count half</h4>" +
       "<p>Most exercises work one main group and get help from others. The main group gets the whole set, each helper gets &frac12;. One set of push-ups is 1 for chest, &frac12; for arms and &frac12; for shoulders.</p>" +
-      "<p>A quick gym log has only the main groups, so helpers get a smaller share: &frac14; per set. Four chest sets also add 1 to arms and 1 to shoulders.</p>" +
+      "<p>A quick gym log (the sets per muscle group, which older versions could log) has only the main groups, so helpers get a smaller share: &frac14; per set. Four chest sets also add 1 to arms and 1 to shoulders.</p>" +
       "<h4>Progress</h4>" +
       "<p>Hard sets say how much you did. <b>Progress</b> says whether it got harder. For each gym exercise of the week, Milo sets its latest session against the last one before this week: " +
       "<b>up</b> is a heavier top weight, or the same weight with more reps on the same sets; fewer is <b>down</b>. One set more or less changes nothing here. " +
@@ -3538,7 +3538,7 @@
   function hinfoPaneHTML() {
     return sheetHead({ title: "How workouts are counted", sub: "" }) +
       '<div class="sheet-body volinfo">' +
-      "<h4>A workout</h4><p>A day you trained. A quick gym log and a skill session on the same day are one workout. A weigh-in isn&#8217;t a workout.</p>" +
+      "<h4>A workout</h4><p>A day you trained, with at least one set that counts. Gym exercises and a skill session on the same day are one workout. A weigh-in isn&#8217;t a workout.</p>" +
       "<h4>Week streak</h4><p>Weeks in a row, Monday to Sunday, with 2 or more workouts. This week joins the streak once it has 2; until then it doesn&#8217;t break it.</p>" +
       "<h4>Instead of the day streak</h4><p>Milo used to count days in a row. Rest days are part of training, so it counts weeks now.</p>" +
       "<h4>Records</h4><p>A record is a set that beats everything you did before in that gym exercise. With weights: a heavier weight than ever, in a set that is " +
@@ -3660,8 +3660,7 @@
       "<h4>" + (plan.length ? "Other skills" : "Skills") + "</h4>" + '<div class="librows">' +
       pickRowHTML('id="pickSkill"', "var(--axis)", "&#129336;", plan.length ? "Another skill" : "Skill session", "Pick one of the six ladders, at your step.") + "</div>" +
       "<h4>Gym</h4>" + '<div class="librows">' +
-      pickRowHTML('id="pickGym"', "var(--accent)", "&#127947;&#65039;", "Gym exercise", "Reps and kg, set by set, with a suggestion for each.") +
-      pickRowHTML('id="pickQuick"', "var(--accent)", "&#9889;", "Quick gym log", "Only the sets per muscle group, no exercises.") + "</div>" +
+      pickRowHTML('id="pickGym"', "var(--accent)", "&#127947;&#65039;", "Gym exercise", "Reps and kg, set by set, with a suggestion for each.") + "</div>" +
       "<h4>Body weight</h4>" + '<div class="librows">' +
       pickRowHTML('id="pickWeigh"', "var(--axis)", SCALES, "Weigh-in", weighSub) + "</div>" +
       "</div>";
@@ -4015,7 +4014,9 @@
 
   /* ---- Picker ---- */
 
-  function openGymPick() { pushView({ t: "gympick" }); }
+  // g: a muscle group whose exercises come first (from its sheet on Body).
+  // A click handler's event in place of a group is no group.
+  function openGymPick(g) { pushView({ t: "gympick", g: typeof g === "string" && MODEL.GROUPS.indexOf(g) !== -1 ? g : "" }); }
 
   function recentExercises(n) {
     var seen = {}, out = [];
@@ -4054,15 +4055,18 @@
       '<span class="libsub">' + sub + '</span></span><span class="chev" aria-hidden="true">&#8250;</span></button>';
   }
 
-  function gymPickPaneHTML() {
+  function gymPickPaneHTML(first) {
     var all = TRAINING.exerciseList();
     var recent = recentExercises(6);
-    var sections = MODEL.GROUPS.map(function (g) {
+    var section = function (g) {
       var list = all.filter(function (ex) { return ex.p === g; });
       if (!list.length) return "";
       return '<div class="exsect"><h4><span class="swatch" style="--area:' + groupColorVar(g) + '"></span>' + esc(groupName(g)) + "</h4>" +
         '<div class="librows">' + list.map(exRowHTML).join("") + "</div></div>";
-    }).join("");
+    };
+    var sections = MODEL.GROUPS.filter(function (g) { return g !== first; }).map(section).join("");
+    if (first) recent = [];
+    if (first) sections = section(first) + sections;
     return sheetHead({ title: "Gym exercise", sub: "What did you do?" }) +
       '<div class="sheet-body logpick gympick">' +
       '<label class="visually-hidden" for="gymSearch">Find an exercise</label>' +
@@ -6056,7 +6060,7 @@
     else if (view.t === "report" && typeof view.x === "string" && DATE_KEY_RE.test(view.x)) sheet.innerHTML = reportPaneHTML(view.x);
     else if (view.t === "weigh" && weighDraft) sheet.innerHTML = weighPaneHTML();
     else if (view.t === "weight" && state.log.some(isWeighIn)) sheet.innerHTML = weightPaneHTML();
-    else if (view.t === "gympick") sheet.innerHTML = gymPickPaneHTML();
+    else if (view.t === "gympick") sheet.innerHTML = gymPickPaneHTML(view.g || "");
     else if (view.t === "gym" && view.g) { gymDraft = view.g; sheet.innerHTML = gymPaneHTML(); }
     else if (view.t === "exercise" && TRAINING.exercise(view.x)) sheet.innerHTML = exercisePaneHTML(view.x);
     else if (view.t === "exform" && exFormDraft) sheet.innerHTML = exFormPaneHTML();
@@ -7206,8 +7210,6 @@
       if (ps) ps.addEventListener("click", function () { pushView({ t: "logskill" }); });
       var pg = $("#pickGym", sheet);
       if (pg) pg.addEventListener("click", openGymPick);
-      var pq = $("#pickQuick", sheet);
-      if (pq) pq.addEventListener("click", function () { openQuick(null); });
       var pw = $("#pickWeigh", sheet);
       if (pw) pw.addEventListener("click", function () { openWeigh(); });
     }
@@ -7220,7 +7222,7 @@
         b.addEventListener("click", function () { pushView({ t: "exercise", x: b.getAttribute("data-lift") }); });
       });
       var gl = $("#groupLogBtn", sheet);
-      if (gl) gl.addEventListener("click", function () { openQuick(null, view.x); });
+      if (gl) gl.addEventListener("click", function () { openGymPick(view.x); });
     }
 
     if (view.t === "gympick") wireGymPick(sheet);

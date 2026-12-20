@@ -109,8 +109,10 @@ Four tabs along the bottom, with **＋ Log** in the middle of them:
   the skill milestones); and every workout by day (All / Gym / Bodyweight),
   with a 🏆 on the set that was a record. Tap an entry to change or delete it.
 - **＋ Log.** Today's session moves in one tap, any other skill, a **gym
-  exercise**, a **quick gym log** (just the working sets per muscle group,
-  when you don't want to log exercises), or a **weigh-in**.
+  exercise**, or a **weigh-in**. (The quick gym log, just the working sets per
+  muscle group, went in milo-v37: nobody used it. Quick logs made before still
+  count and can be changed or deleted from History.) A group's sheet on Body
+  opens the exercise list at that group.
 - **Gym exercises.** About 60 exercises (barbell, dumbbells, machines, cables,
   push-ups, pull-ups, dips, abs work — including a timed floor circuit that
   rests 20 seconds instead of the usual gym rest…) plus your own. Log each set as reps × kg and tick it:
