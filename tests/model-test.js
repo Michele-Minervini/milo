@@ -360,4 +360,19 @@ section("data v9: a weekly goal at home, kept in settings");
   eq("data from a device still on v8 can't undo it: it doesn't carry the field", (() => { const m = M.merge(A, Object.assign(clone(base()), { pm: { restSeconds: 300 } })); return [m.settings.homeGoal, m.pm.homeGoal]; })(), [{ k: "days", n: 4, ex: null }, 100]);
 }
 
+section("one set of limits: what the forms stop at is what can be stored");
+{
+  const L = M.LIMITS, J = JSON.stringify;
+  const eq = (name, got, want) => check(name, J(got) === J(want), "expected " + J(want) + "\n       got      " + J(got));
+  const body = kg => { const e = M.sanitizeLogEntry({ id: "b1", ts: Date.UTC(2026, 8, 20, 9), kind: "body", kg: kg, mts: 1 }); return e ? e.kg : null; };
+  eq("body weight: " + L.body[0] + " to " + L.body[1] + " kg", [L.body[0], L.body[1], L.body[0] - 0.1, L.body[1] + 0.1].map(body), [L.body[0], L.body[1], null, null]);
+  const quick = n => { const e = M.sanitizeLogEntry({ id: "q1", ts: Date.UTC(2026, 8, 20, 9), kind: "quick", groups: { legs: n }, mts: 1 }); return e ? e.groups.legs : null; };
+  eq("a quick log's sets per group: " + L.quickSets.join(" to "), [L.quickSets[0], L.quickSets[1], L.quickSets[1] + 1].map(quick), [L.quickSets[0], L.quickSets[1], null]);
+  const vol = v => S(Object.assign(M.defaultState(), { settings: Object.assign(M.defaultSettings(), { vol: v }) })).settings.vol;
+  eq("the weekly targets: " + L.vol.join(" to "), [vol([L.vol[0], L.vol[1]]), J(vol([0, L.vol[1]])) === J(M.defaultSettings().vol), J(vol([L.vol[0], L.vol[1] + 1])) === J(M.defaultSettings().vol)], [[L.vol[0], L.vol[1]], true, true]);
+  const own = (x) => M.sanitizeExercise(Object.assign({ id: "x_t", name: "T", group: "chest", equip: "dumbbell", load: "ext", mts: 1 }, x));
+  eq("an exercise's range: " + L.range.join(" to "), [own({ lo: L.range[0], hi: L.range[1] }), own({ lo: L.range[0], hi: L.range[1] + 1 })].map(r => [r.lo, r.hi]), [[L.range[0], L.range[1]], [8, 12]]);
+  eq("its weight step: " + L.inc.join(" to ") + " kg", [own({ inc: L.inc[0] }).inc, own({ inc: L.inc[1] }).inc, own({ inc: L.inc[1] + 1 }).inc === own({}).inc], [L.inc[0], L.inc[1], true]);
+}
+
 h.done(__filename);

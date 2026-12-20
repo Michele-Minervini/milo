@@ -48,6 +48,7 @@
   // The pure data code lives in model.js, where tests/ can run it; these are
   // local names for it so the rest of this file reads as before.
   var nowMs = MODEL.nowMs, pad2 = MODEL.pad2, dateStr = MODEL.dateStr, dateFromKey = MODEL.dateFromKey;
+  var LIM = MODEL.LIMITS;   // what can be stored: the forms stop at the same ends
   var startOfDay = MODEL.startOfDay, addDays = MODEL.addDays, dayDelta = MODEL.dayDelta, genId = MODEL.genId;
   var defaultState = MODEL.defaultState, sanitizeState = MODEL.sanitizeState;
   var variationByName = MODEL.variationByName;
@@ -1185,6 +1186,26 @@
 
   /* ---------- Shared pieces: dates, set counts, the target bar, day dots ---------- */
 
+  // A chart bar with rounded top corners, from the baseline B up to top, as
+  // an SVG path with its hover text (already escaped).
+  function barPath(cls, x, bw, top, B, radius, title) {
+    var rr = Math.min(radius, B - top);
+    return '<path class="' + cls + '" d="M' + x.toFixed(1) + "," + B + " V" + (top + rr).toFixed(1) +
+      " Q" + x.toFixed(1) + "," + top.toFixed(1) + " " + (x + rr).toFixed(1) + "," + top.toFixed(1) +
+      " H" + (x + bw - rr).toFixed(1) + " Q" + (x + bw).toFixed(1) + "," + top.toFixed(1) + " " + (x + bw).toFixed(1) + "," + (top + rr).toFixed(1) +
+      " V" + B + ' Z"><title>' + title + "</title></path>";
+  }
+  // A chart's weeks from the first one with something in it (has: the test).
+  function fromFirst(weeks, has) {
+    for (var i = 0; i < weeks.length; i++) if (has(weeks[i])) return weeks.slice(i);
+    return [];
+  }
+  // −/＋ on a stepper: to the next multiple of step up or down (from 23, ＋5
+  // is 25 and −5 is 20). The margin keeps 2.5 / 0.5 = 4.999… on 5.
+  function snapStep(cur, step, dir) {
+    return dir > 0 ? Math.floor(cur / step + 1e-9) * step + step : Math.ceil(cur / step - 1e-9) * step - step;
+  }
+
   // One date style everywhere, whatever the device's language: "20 Dec",
   // "Sun 20 Dec", "Sunday 20 December", with the year once it isn't this one
   // (dayMon, dayYear, dayHead).
@@ -1674,7 +1695,7 @@
     sheet.querySelectorAll("[data-goaln]").forEach(function (b) {
       b.addEventListener("click", function () {
         var dir = Number(b.getAttribute("data-goaln")), st = GOAL_STEP[d.k];
-        var next = dir > 0 ? Math.floor(d.n / st + 1e-9) * st + st : Math.ceil(d.n / st - 1e-9) * st - st;
+        var next = snapStep(d.n, st, dir);
         d.n = Math.max(1, Math.min(GOAL_TOP[d.k], next));
         renderSheet();
         focusIn($("#sheet"), '[data-goaln="' + dir + '"]');
@@ -1724,8 +1745,7 @@
     var today = dayKg(now), prev = day.lastHome ? dayKg(day.lastHome) : null;
     var weeks = TRAINING.movedWeeks(state.log, now, HOME_WEEKS, "home"), wk = weeks[weeks.length - 1], wkPrev = weeks[weeks.length - 2];
     // The bars start at the first week with kilos in it.
-    var first = -1;
-    weeks.forEach(function (w, i) { if (first === -1 && w.kg > 0) first = i; });
+    var shown = fromFirst(weeks, function (w) { return w.kg > 0; });
     var bw = TRAINING.bodyWeight(state.log, now);
     var diff = function (a, b) { var d = a - b; return d === 0 ? "the same" : (d > 0 ? "+" : "&#8722;") + fmtInt(Math.abs(d)) + " kg"; };
     var tile = function (val, label, sub) { return reportTile(val, label, sub); };
@@ -1748,7 +1768,7 @@
       tile(wk.entries ? fmtInt(wk.kg) : "&#8212;", "kg this week", weekSub) +
       "</div>" +
       goalRowHTML(now) +
-      (first !== -1 ? movedBarsSVG(weeks.slice(first)) : "") +
+      (shown.length ? movedBarsSVG(shown) : "") +
       body + "</div>";
   }
   // The kilos moved at home each week, as bars (this week lighter while it
@@ -1761,11 +1781,8 @@
     weeks.forEach(function (w, i) {
       var x = L + slot * i + (slot - bw) / 2, now = i === weeks.length - 1, d = new Date(w.ts);
       if (w.kg > 0) {
-        var top = y(w.kg), rr = Math.min(3, B - top);
-        s += '<path class="bar' + (now ? " now" : "") + '" d="M' + x.toFixed(1) + "," + B + " V" + (top + rr).toFixed(1) +
-          " Q" + x.toFixed(1) + "," + top.toFixed(1) + " " + (x + rr).toFixed(1) + "," + top.toFixed(1) +
-          " H" + (x + bw - rr).toFixed(1) + " Q" + (x + bw).toFixed(1) + "," + top.toFixed(1) + " " + (x + bw).toFixed(1) + "," + (top + rr).toFixed(1) +
-          " V" + B + ' Z"><title>Week of ' + esc(shortDay(w.ts)) + ": " + fmtInt(w.kg) + " kg</title></path>" +
+        var top = y(w.kg);
+        s += barPath("bar" + (now ? " now" : ""), x, bw, top, B, 3, "Week of " + esc(shortDay(w.ts)) + ": " + fmtInt(w.kg) + " kg") +
           '<text class="vlbl" x="' + (x + bw / 2).toFixed(1) + '" y="' + (top - 5).toFixed(1) + '" text-anchor="middle">' + (w.kg >= 10000 ? (Math.round(w.kg / 100) / 10) + "t" : fmtInt(w.kg)) + "</text>";
       }
       s += '<text class="tick' + (now ? " nowlbl" : "") + '" x="' + (x + bw / 2).toFixed(1) + '" y="' + (B + 16) + '" text-anchor="middle">' + (now ? "now" : dayMonth(d)) + "</text>";
@@ -2061,9 +2078,7 @@
 
   function reportStrengthHTML(r) {
     var cards = MODEL.GROUPS.map(function (g) {
-      var all = r.strength[g], first = -1;
-      all.forEach(function (w, i) { if (first === -1 && w.n > 0) first = i; });
-      var weeks = first === -1 ? [] : all.slice(first);
+      var weeks = fromFirst(r.strength[g], function (w) { return w.n > 0; });
       var vals = [100].concat(weeks.map(function (w) { return w.index; }));
       var total = weeks.length ? weeks[weeks.length - 1].index - 100 : 0;
       var enough = weeks.filter(function (w) { return w.n > 0; }).length >= 2;
@@ -2119,11 +2134,8 @@
     weeks.forEach(function (w, i) {
       var x = L + slot * i + (slot - bw) / 2, now = i === weeks.length - 1;
       if (w.n > 0) {
-        var top = y(w.n), rr = Math.min(3, B - top);
-        s += '<path class="bar' + (now && r.current ? " now" : "") + (now ? " this" : "") + '" d="M' + x.toFixed(1) + "," + B + " V" + (top + rr).toFixed(1) +
-          " Q" + x.toFixed(1) + "," + top.toFixed(1) + " " + (x + rr).toFixed(1) + "," + top.toFixed(1) +
-          " H" + (x + bw - rr).toFixed(1) + " Q" + (x + bw).toFixed(1) + "," + top.toFixed(1) + " " + (x + bw).toFixed(1) + "," + (top + rr).toFixed(1) +
-          " V" + B + ' Z"><title>Week of ' + esc(shortDay(w.start)) + ": " + w.n + (w.n === 1 ? " training day" : " training days") + "</title></path>";
+        var top = y(w.n);
+        s += barPath("bar" + (now && r.current ? " now" : "") + (now ? " this" : ""), x, bw, top, B, 3, "Week of " + esc(shortDay(w.start)) + ": " + w.n + (w.n === 1 ? " training day" : " training days"));
       }
     });
     var d0 = new Date(weeks[0].start);
@@ -2492,11 +2504,8 @@
     weeks.forEach(function (w, i) {
       var x = L + slot * i + (slot - bw) / 2, v = vals[i], now = i === weeks.length - 1;
       if (v > 0) {
-        var top = y(v), r = Math.min(4, B - top);
-        s += '<path class="bar' + (now ? " now" : "") + '" d="M' + x.toFixed(1) + "," + B + " V" + (top + r).toFixed(1) +
-          " Q" + x.toFixed(1) + "," + top.toFixed(1) + " " + (x + r).toFixed(1) + "," + top.toFixed(1) +
-          " H" + (x + bw - r).toFixed(1) + " Q" + (x + bw).toFixed(1) + "," + top.toFixed(1) + " " + (x + bw).toFixed(1) + "," + (top + r).toFixed(1) +
-          " V" + B + ' Z"><title>Week of ' + esc(shortDay(w.start)) + ": " + esc(setsWord(v)) + "</title></path>";
+        var top = y(v);
+        s += barPath("bar" + (now ? " now" : ""), x, bw, top, B, 4, "Week of " + esc(shortDay(w.start)) + ": " + esc(setsWord(v)));
       }
       if (now) s += '<text class="vlbl" x="' + (x + bw / 2).toFixed(1) + '" y="' + (y(v) - 5).toFixed(1) + '" text-anchor="middle">' + esc(fmtSets(v)) + "</text>";
       var d = new Date(w.start);
@@ -2561,9 +2570,7 @@
   // The strength line of a group: 100 before the first week shown, moved by
   // each week's average change of the exercises repeated (TRAINING.strength).
   function groupStrengthHTML(g, now) {
-    var all = TRAINING.strength(gym(), g, now, null, state.log), first = -1;
-    all.forEach(function (w, i) { if (first === -1 && w.n > 0) first = i; });
-    var weeks = first === -1 ? [] : all.slice(first);
+    var weeks = fromFirst(TRAINING.strength(gym(), g, now, null, state.log), function (w) { return w.n > 0; });
     if (weeks.filter(function (w) { return w.n > 0; }).length < 2) {
       return '<p class="empty-line">The line starts once two weeks each have a gym exercise repeated from before.</p>';
     }
@@ -2754,7 +2761,7 @@
   function clampSets(v, fallback) {
     if (v === "" || v == null) return fallback;
     var n = Math.round(Number(v));
-    return isFinite(n) ? Math.min(50, Math.max(1, n)) : fallback;
+    return isFinite(n) ? Math.min(LIM.quickSets[1], Math.max(LIM.quickSets[0], n)) : fallback;
   }
 
   // id: an existing quick entry to edit, or nothing for a new one.
@@ -2786,6 +2793,17 @@
     var k = quickDays();
     return d.pick ? "pick" : (d.date === k.today ? "today" : (d.date === k.yesterday ? "yesterday" : "pick"));
   }
+  // A form's day: Today, Yesterday or Pick a day, with the date box under
+  // it for a picked day. cls tells the forms' chips apart (qday, wday,
+  // gday); id and label are the date box's.
+  function dayPickHTML(cls, mode, date, id, label) {
+    var chip = function (m, text) {
+      return '<button type="button" class="chip ' + cls + (mode === m ? " sel" : "") + '" data-day="' + m + '" aria-pressed="' + (mode === m) + '">' + text + "</button>";
+    };
+    return '<div class="chips" role="group" aria-label="Day">' + chip("today", "Today") + chip("yesterday", "Yesterday") + chip("pick", "Pick a day") + "</div>" +
+      (mode === "pick" ? '<label class="visually-hidden" for="' + id + '">' + label + "</label>" +
+        '<input type="date" id="' + id + '" class="qdate" value="' + esc(date) + '" min="2000-01-01" max="' + quickDays().today + '">' : "");
+  }
 
   function quickAnyOn() {
     return MODEL.GROUPS.some(function (g) { return quickDraft.on[g]; });
@@ -2800,13 +2818,9 @@
 
   function quickPaneHTML() {
     if (!quickDraft) openQuickDraftOnly();
-    var d = quickDraft, k = quickDays(), editing = !!d.editId;
+    var d = quickDraft, editing = !!d.editId;
     var mode = quickMode(d);
     d.shown = mode;
-    var chip = function (m, label) {
-      return '<button type="button" class="chip qday' + (mode === m ? " sel" : "") + '" data-day="' + m +
-        '" aria-pressed="' + (mode === m ? "true" : "false") + '">' + label + "</button>";
-    };
     var rows = MODEL.GROUPS.map(function (g) {
       var on = !!d.on[g], n = d.sets[g], name = groupName(g), lower = esc(name.toLowerCase());
       return '<li class="qrow' + (on ? " on" : "") + '" data-g="' + g + '" style="--area:' + groupColorVar(g) + '">' +
@@ -2815,8 +2829,8 @@
           '<span class="qname">' + esc(name) + "</span></button>" +
         '<span class="stepper"' + (on ? "" : " hidden") + ">" +
           '<button type="button" class="stepbtn" data-step="-1" aria-label="Fewer ' + lower + ' sets" aria-disabled="' + (n <= 1) + '">&#8722;</button>' +
-          '<input class="stepval" type="number" inputmode="numeric" min="1" max="50" step="1" value="' + n + '" aria-label="' + esc(name) + ' working sets">' +
-          '<button type="button" class="stepbtn" data-step="1" aria-label="More ' + lower + ' sets" aria-disabled="' + (n >= 50) + '">&#43;</button>' +
+          '<input class="stepval" type="number" inputmode="numeric" min="1" max="' + LIM.quickSets[1] + '" step="1" value="' + n + '" aria-label="' + esc(name) + ' working sets">' +
+          '<button type="button" class="stepbtn" data-step="1" aria-label="More ' + lower + ' sets" aria-disabled="' + (n >= LIM.quickSets[1]) + '">&#43;</button>' +
         "</span></li>";
     }).join("");
 
@@ -2826,11 +2840,7 @@
     }) +
       '<div class="sheet-body quickpane" style="--area:var(--accent)">' +
       "<h4>Day</h4>" +
-      '<div class="chips" role="group" aria-label="Day">' + chip("today", "Today") + chip("yesterday", "Yesterday") + chip("pick", "Pick a day") + "</div>" +
-      (mode === "pick"
-        ? '<label class="visually-hidden" for="quickDate">Day you trained</label>' +
-          '<input type="date" id="quickDate" class="qdate" value="' + esc(d.date) + '" min="2000-01-01" max="' + k.today + '">'
-        : "") +
+      dayPickHTML("qday", mode, d.date, "quickDate", "Day you trained") +
       '<h4 id="qgLabel">Working sets per muscle group</h4>' +
       '<p class="hint qhint">Tap what you trained. Hard sets only, no warm-ups.</p>' +
       '<ul class="qgroups" aria-labelledby="qgLabel">' + rows + "</ul>" +
@@ -2914,7 +2924,7 @@
         inp.value = n;
         // aria-disabled, not disabled: a disabled button would drop keyboard focus.
         minus.setAttribute("aria-disabled", n <= 1 ? "true" : "false");
-        plus.setAttribute("aria-disabled", n >= 50 ? "true" : "false");
+        plus.setAttribute("aria-disabled", n >= LIM.quickSets[1] ? "true" : "false");
         paintFoot();
       }
       tog.addEventListener("click", function () {
@@ -2925,7 +2935,7 @@
       [minus, plus].forEach(function (b) {
         b.addEventListener("click", function () {
           var n = clampSets(inp.value, quickDraft.sets[g]) + Number(b.getAttribute("data-step"));
-          quickDraft.sets[g] = Math.min(50, Math.max(1, n));
+          quickDraft.sets[g] = Math.min(LIM.quickSets[1], Math.max(LIM.quickSets[0], n));
           paintRow();
           announce(groupName(g) + ": " + quickDraft.sets[g] + (quickDraft.sets[g] === 1 ? " set" : " sets"));
         });
@@ -2934,7 +2944,7 @@
         if (inp.value === "") return;                 // still typing
         quickDraft.sets[g] = clampSets(inp.value, quickDraft.sets[g]);
         minus.setAttribute("aria-disabled", quickDraft.sets[g] <= 1 ? "true" : "false");
-        plus.setAttribute("aria-disabled", quickDraft.sets[g] >= 50 ? "true" : "false");
+        plus.setAttribute("aria-disabled", quickDraft.sets[g] >= LIM.quickSets[1] ? "true" : "false");
         paintFoot();
       });
       inp.addEventListener("change", paintRow);       // on leaving: show the clamped number
@@ -3097,10 +3107,6 @@
     var d = weighDraft, k = quickDays(), editing = !!d.editId;
     var mode = quickMode(d);
     d.shown = mode;
-    var chip = function (m, label) {
-      return '<button type="button" class="chip wday' + (mode === m ? " sel" : "") + '" data-day="' + m +
-        '" aria-pressed="' + (mode === m ? "true" : "false") + '">' + label + "</button>";
-    };
     var prev = weighInBefore(d.date, d.editId);
     var waist = TRAINING.bodyWeight(state.log, nowMs()).waist.last;
     var clash = weighClashText();
@@ -3108,11 +3114,7 @@
     return sheetHead({ title: editing ? "Edit weigh-in" : "Weigh-in", sub: esc(dayHead(quickTs(d.date))) }) +
       '<div class="sheet-body quickpane weighpane" style="--area:var(--accent)">' +
       "<h4>Day</h4>" +
-      '<div class="chips" role="group" aria-label="Day">' + chip("today", "Today") + chip("yesterday", "Yesterday") + chip("pick", "Pick a day") + "</div>" +
-      (mode === "pick"
-        ? '<label class="visually-hidden" for="weighDate">Day you weighed in</label>' +
-          '<input type="date" id="weighDate" class="qdate" value="' + esc(d.date) + '" min="2000-01-01" max="' + k.today + '">'
-        : "") +
+      dayPickHTML("wday", mode, d.date, "weighDate", "Day you weighed in") +
       '<p class="hint wclash" id="weighClash"' + (clash ? "" : " hidden") + ">" + esc(clash) + "</p>" +
       "<h4>Body weight</h4>" +
       '<div class="volrow"><span class="vlab" id="bwKgL">Weight (kg)</span>' +
@@ -3157,7 +3159,7 @@
       saveBtn.disabled = kgIn.value.trim() === "";
       // aria-disabled, not disabled: a disabled button would drop keyboard focus.
       minus.setAttribute("aria-disabled", n > 20 ? "false" : "true");
-      plus.setAttribute("aria-disabled", n < 300 ? "false" : "true");
+      plus.setAttribute("aria-disabled", n < LIM.body[1] ? "false" : "true");
     }
     // What depends on the chosen day, redrawn in place when the date box
     // changes (a full redraw would close the iPhone's date picker): the
@@ -3217,7 +3219,7 @@
         var n = typedKg();
         if (!isFinite(n) || b.getAttribute("aria-disabled") === "true") return;
         // To one decimal each time: 72.3 + 0.1 is 72.39999999999999 otherwise.
-        var next = Math.min(300, Math.max(20, Math.round((n + Number(b.getAttribute("data-bw")) * 0.1) * 10) / 10));
+        var next = Math.min(LIM.body[1], Math.max(LIM.body[0], Math.round((n + Number(b.getAttribute("data-bw")) * 0.1) * 10) / 10));
         kgIn.value = fmtKg(next);
         d.kg = kgIn.value;
         paint();
@@ -3271,7 +3273,7 @@
       return;
     }
     if (r.error === "taken") { toast("That day already has a weigh-in. Open that one, or delete it first."); return; }
-    if (r.error === "kg") { stop("Use a weight between 20 and 300 kg", "#bwKg"); return; }
+    if (r.error === "kg") { stop("Use a weight between " + LIM.body[0] + " and " + LIM.body[1] + " kg", "#bwKg"); return; }
     if (r.error === "waist") { stop("Waist: 30 to 250 cm, or leave it empty", "#bwWaist"); return; }
     if (!r.changed) { weighDraft = null; leaveForm(); return; }
     // The weigh-in this would replace changed, or appeared, while the form
@@ -3795,7 +3797,7 @@
 
   /* ---------- Settings: weekly targets ---------- */
 
-  var VOL_MIN = 1, VOL_MAX = 60;
+  var VOL_MIN = LIM.vol[0], VOL_MAX = LIM.vol[1];
 
   function volTargetsHTML() {
     var v = state.settings.vol;
@@ -4222,7 +4224,7 @@
   // exercise's own when that is shorter (data.js, GYM_REST: the abs circuit).
   // An exercise of your circuit: the circuit's rest (settings.circuitRest),
   // when one was chosen.
-  var SECS_MIN = 5, SECS_MAX = 600, SECS_STEP = 5, REST_MAX = 300;
+  var SECS_MIN = 5, SECS_MAX = LIM.range[1], SECS_STEP = 5, REST_MAX = LIM.circuitRest[1];
   function restFor(ex) {
     var chosen = ex && TRAINING.circuitOf(ex.id) ? state.settings.circuitRest : null;
     if (chosen !== null && chosen !== undefined) return chosen;
@@ -4481,7 +4483,7 @@
       b.addEventListener("click", function () {
         var key = b.getAttribute("data-secs"), dir = Number(b.getAttribute("data-dir"));
         var cur = Math.round(Number($('[data-secs-in="' + key + '"]', sheet).value)) || 0;
-        var next = dir > 0 ? Math.floor(cur / SECS_STEP) * SECS_STEP + SECS_STEP : Math.ceil(cur / SECS_STEP) * SECS_STEP - SECS_STEP;
+        var next = snapStep(cur, SECS_STEP, dir);
         set(key, next, 'button[data-secs="' + key + '"][data-dir="' + dir + '"]');
       });
     });
@@ -4599,12 +4601,9 @@
     var d = gymDraft;
     if (!d) return "";
     if (clockFor(d)) return clockPaneHTML(d);
-    var ex = TRAINING.exercise(d.exId), k = quickDays();
-    var mode = d.pick ? "pick" : (d.date === k.today ? "today" : (d.date === k.yesterday ? "yesterday" : "pick"));
+    var ex = TRAINING.exercise(d.exId);
+    var mode = quickMode(d);
     d.shown = mode;
-    var chip = function (m, label) {
-      return '<button type="button" class="chip gday' + (mode === m ? " sel" : "") + '" data-day="' + m + '" aria-pressed="' + (mode === m) + '">' + label + "</button>";
-    };
     var apart = d.at === "home" && TRAINING.homeApart(d.exId);
     var last = TRAINING.lastSession(state.log, d.exId, { exclude: d.entryId, before: dateFromKey(d.date), at: d.at });
     // At home with weights, before the first time there: the gym's, said so.
@@ -4635,8 +4634,7 @@
       sub: exSubline(ex) + (ex ? ' <button class="infobtn exinfo" id="exInfoBtn" type="button" aria-label="About this exercise">&#9432;</button>' : "")
     }) +
       '<div class="sheet-body quickpane gympane' + (hasKg(ex) ? "" : " gpane-bw") + (play ? " gpane-play" : "") + '" style="--area:' + exColor(ex) + '">' +
-      '<div class="chips" role="group" aria-label="Day">' + chip("today", "Today") + chip("yesterday", "Yesterday") + chip("pick", "Pick a day") + "</div>" +
-      (mode === "pick" ? '<label class="visually-hidden" for="gymDate">Day you trained</label><input type="date" id="gymDate" class="qdate" value="' + esc(d.date) + '" min="2000-01-01" max="' + k.today + '">' : "") +
+      dayPickHTML("gday", mode, d.date, "gymDate", "Day you trained") +
       // Where: shown in home mode, and for anything done at home.
       (homeMode() || d.at === "home" ? '<div class="chips gwhere" role="group" aria-label="Where">' + place("gym", "At the gym") + place("home", "&#127968; At home") + "</div>" +
         (apart ? '<p class="hint ghome">Done at home: kept apart from your gym records, chart and suggestions.</p>' : "") : "") +
@@ -5590,9 +5588,9 @@
         ? "<p>Each set is done for " + ex.hi + " sec" + (TRAINING.eachSide(ex.id) ? " a side" : "") + ", and the time stays until you change it. Give it two different numbers and Milo builds the time up from the fewer to the more, 5 seconds a session.</p>"
         : "<p>The suggestions aim for " + ex.lo + "&#8211;" + ex.hi + " " + unit + " a set" + (hasKg(ex) ? ", and go up " + fmtKg(ex.inc) + " kg at a time" : "") + ". Change them if your gym or your body say otherwise." +
           (ex.timed ? " Give both the same number and every set is done for exactly that time." : "") + "</p>") +
-      stepper("exLo", "Fewest " + unit, ex.lo, 1, 600, 1) +
-      stepper("exHi", "Most " + unit, ex.hi, 1, 600, 1) +
-      (hasKg(ex) ? stepper("exInc", "Weight step (kg)", fmtKg(ex.inc), 0.25, 50, 0.25) : "") +
+      stepper("exLo", "Fewest " + unit, ex.lo, LIM.range[0], LIM.range[1], 1) +
+      stepper("exHi", "Most " + unit, ex.hi, LIM.range[0], LIM.range[1], 1) +
+      (hasKg(ex) ? stepper("exInc", "Weight step (kg)", fmtKg(ex.inc), LIM.inc[0], LIM.inc[1], 0.25) : "") +
       '<label class="vlab exnotel" for="exNote">Setup note</label>' +
       '<input type="text" id="exNote" class="exnote" maxlength="80" value="' + esc(ex.note || "") + '" placeholder="Seat 4, pin 7, narrow grip&#8230;">' +
       records +
@@ -5628,14 +5626,15 @@
     if (!ex) return;
     function commitRange() {
       var lo = Math.round(Number($("#exLo", sheet).value)), hi = Math.round(Number($("#exHi", sheet).value));
-      if (!(lo >= 1 && lo <= 600 && hi >= 1 && hi <= 600)) { toast("Use numbers from 1 to 600"); renderSheet(); return; }
+      var inRange = function (v) { return v >= LIM.range[0] && v <= LIM.range[1]; };
+      if (!(inRange(lo) && inRange(hi))) { toast("Use numbers from " + LIM.range[0] + " to " + LIM.range[1]); renderSheet(); return; }
       if (hi < lo) { toast("The fewest can't be more than the most"); renderSheet(); return; }
       saveExerciseField(exId, { lo: lo, hi: hi });
       renderSheet();
     }
     function commitInc() {
       var n = MODEL.parseKg($("#exInc", sheet).value);
-      if (!(n >= 0.25 && n <= 50)) { toast("Pick a step between 0.25 and 50 kg"); renderSheet(); return; }
+      if (!(n >= LIM.inc[0] && n <= LIM.inc[1])) { toast("Pick a step between " + LIM.inc[0] + " and " + LIM.inc[1] + " kg"); renderSheet(); return; }
       saveExerciseField(exId, { inc: MODEL.roundKg(n) });
       renderSheet();
     }
@@ -5712,8 +5711,8 @@
       ((f.equip === "dumbbell" || f.equip === "kettlebell") && (f.type === "ext" || f.type === "added")
         ? '<label class="exchk"><input type="checkbox" id="exPerHand"' + (f.perHand ? " checked" : "") + "> One weight in each hand (log kg per hand)</label>" : "") +
       "<h4>" + (f.type === "timed" ? "Seconds per set" : "Reps per set") + "</h4>" +
-      '<div class="volrow"><span class="vlab" id="fLoL">Fewest</span><input class="stepval" type="number" inputmode="numeric" id="fLo" min="1" max="600" value="' + f.lo + '" aria-labelledby="fLoL"></div>' +
-      '<div class="volrow"><span class="vlab" id="fHiL">Most</span><input class="stepval" type="number" inputmode="numeric" id="fHi" min="1" max="600" value="' + f.hi + '" aria-labelledby="fHiL"></div>' +
+      '<div class="volrow"><span class="vlab" id="fLoL">Fewest</span><input class="stepval" type="number" inputmode="numeric" id="fLo" min="1" max="' + LIM.range[1] + '" value="' + f.lo + '" aria-labelledby="fLoL"></div>' +
+      '<div class="volrow"><span class="vlab" id="fHiL">Most</span><input class="stepval" type="number" inputmode="numeric" id="fHi" min="1" max="' + LIM.range[1] + '" value="' + f.hi + '" aria-labelledby="fHiL"></div>' +
       "</div>" +
       '<div class="sheet-foot"><button type="button" class="btn primary wide" id="exSave">' + (f.id ? "Save changes" : "Add and log it") + "</button></div>";
   }
@@ -6531,7 +6530,7 @@
     sheet.querySelectorAll("[data-homekg]").forEach(function (b) {
       b.addEventListener("click", function () {
         var dir = Number(b.getAttribute("data-homekg")), cur = homeKg();
-        var next = dir > 0 ? Math.floor(cur / HOME_KG_STEP + 1e-9) * HOME_KG_STEP + HOME_KG_STEP : Math.ceil(cur / HOME_KG_STEP - 1e-9) * HOME_KG_STEP - HOME_KG_STEP;
+        var next = snapStep(cur, HOME_KG_STEP, dir);
         setHomeKg(Math.max(0, Math.min(MODEL.MAX_HOME_KG, next)), '[data-homekg="' + dir + '"]');
       });
     });

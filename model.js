@@ -74,6 +74,11 @@ var MODEL = (function () {
   var PREF_FIELDS = SETTINGS_FIELDS.concat(ROUTINE_FIELDS);
 
   var CAPS = { snapshots: 400, milestones: 500, deleted: 1000, exercises: 300, setsPerEntry: 30 };
+  // The ends of what can be stored, [lowest, highest]; the app's forms use
+  // the same: weekly hard sets per group (the targets), a quick log's sets
+  // per group, body weight in kg, an exercise's weight step in kg and its
+  // range of reps (or seconds), and the circuit's rest in seconds.
+  var LIMITS = { vol: [1, 60], quickSets: [1, 50], body: [20, 300], inc: [0.25, 50], range: [1, 600], circuitRest: [5, 300] };
 
   var ID_RE = /^[A-Za-z0-9_-]{1,40}$/;
   // Preferences carried over from data v4 count as made no later than this
@@ -280,7 +285,7 @@ var MODEL = (function () {
     if (vol) out.settings.vol = vol;
     if (typeof ss.keepAwake === "boolean") out.settings.keepAwake = ss.keepAwake;
     out.settings.circuit = sanitizeCircuit(ss.circuit);
-    out.settings.circuitRest = intIn(ss.circuitRest, 5, 300);
+    out.settings.circuitRest = intIn(ss.circuitRest, LIMITS.circuitRest[0], LIMITS.circuitRest[1]);
     var hk = sanitizeHomeKg(ss.homeKg);
     if (hk !== null) out.settings.homeKg = hk;
     out.settings.homeGoal = sanitizeHomeGoal(ss.homeGoal);
@@ -399,7 +404,7 @@ var MODEL = (function () {
 
   function sanitizeVol(v) {
     if (!Array.isArray(v) || v.length !== 2) return null;
-    var lo = intIn(v[0], 1, 60), hi = intIn(v[1], 1, 60);
+    var lo = intIn(v[0], LIMITS.vol[0], LIMITS.vol[1]), hi = intIn(v[1], LIMITS.vol[0], LIMITS.vol[1]);
     return (lo !== null && hi !== null && lo <= hi) ? [lo, hi] : null;
   }
 
@@ -511,7 +516,7 @@ var MODEL = (function () {
     if (!e.groups || typeof e.groups !== "object" || Array.isArray(e.groups)) return null;
     var groups = {}, any = false;
     GROUPS.forEach(function (g) {
-      var n = intIn(e.groups[g], 1, 50);
+      var n = intIn(e.groups[g], LIMITS.quickSets[0], LIMITS.quickSets[1]);
       if (n !== null) { groups[g] = n; any = true; }
     });
     if (!any) return null;
@@ -522,7 +527,7 @@ var MODEL = (function () {
   // A weigh-in: body weight, optionally waist.
   function sanitizeBody(e) {
     var kg = Math.round(parseKg(e.kg) * 10) / 10;
-    if (!isFinite(kg) || kg < 20 || kg > 300) return null;
+    if (!isFinite(kg) || kg < LIMITS.body[0] || kg > LIMITS.body[1]) return null;
     var waist = null;
     if (e.waist !== null && e.waist !== undefined && e.waist !== "") {
       var w = Math.round(parseKg(e.waist) * 10) / 10;
@@ -540,10 +545,10 @@ var MODEL = (function () {
     var n = parseKg(x);
     if (!isFinite(n)) return null;
     var k = roundKg(n);
-    return (k >= 0.25 && k <= 50) ? k : null;
+    return (k >= LIMITS.inc[0] && k <= LIMITS.inc[1]) ? k : null;
   }
   function validRange(lo, hi) {
-    var l = intIn(lo, 1, 600), h = intIn(hi, 1, 600);
+    var l = intIn(lo, LIMITS.range[0], LIMITS.range[1]), h = intIn(hi, LIMITS.range[0], LIMITS.range[1]);
     return (l !== null && h !== null && l <= h) ? [l, h] : null;
   }
 
@@ -893,6 +898,7 @@ var MODEL = (function () {
     sanitizeHomeKg: sanitizeHomeKg,
     sanitizeHomeGoal: sanitizeHomeGoal,
     GOAL_MAX: GOAL_MAX,
+    LIMITS: LIMITS,
     sortLog: sortLog,
     weighInWrite: weighInWrite,
     sanitizeExercise: sanitizeExercise,
