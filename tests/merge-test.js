@@ -96,39 +96,15 @@ section("settings merge one field at a time");
   check("a non-default value is always stamped", S({ v: 5, areas: {}, settings: { restSeconds: 60 }, routine: {}, pm: {} }).pm.restSeconds >= 1);
 }
 
-section("the old-format record");
+section("the old-format record is no longer read (milo-v37)");
 {
-  // An old app keeps writing the old record. Its sessions come in; its
-  // settings never do.
-  const mine = base(); mine.routine.split = "bb3"; mine.pm.split = T; mine.settings.restSeconds = 120; mine.pm.restSeconds = T;
-  const oldRecord = { v: 4, areas: { squat: { step: 7, std: 1, mts: T + hour } }, log: [entry("old1", T + hour, "squat", [15])],
-    settings: { restSeconds: 300 }, routine: { enabled: false, daysPerWeek: 3, sessionIndex: 0 }, prefsMts: T + 5 * hour, deleted: [], snapshots: [], milestones: [] };
-  const r = MODEL.reconcile(mine, { status: "absent" }, { status: "ok", raw: oldRecord });
-  check("its sessions and positions are merged in", r.state.log.some(e => e.id === "old1") && r.state.areas.squat.step === 7);
-  check("its (newer!) settings are ignored", r.state.settings.restSeconds === 120 && r.state.routine.split === "bb3");
-  check("the result is pushed to the new record", r.push === true && r.changed === true);
-
-  const deleted = clone(r.state); deleted.log = deleted.log.filter(e => e.id !== "old1"); deleted.deleted.push({ id: "old1", ts: T + 6 * hour });
-  const again = MODEL.reconcile(S(deleted), { status: "ok", raw: S(deleted) }, { status: "ok", raw: oldRecord });
-  check("a session deleted here isn't brought back by the old record", !again.state.log.some(e => e.id === "old1"));
-
-  // The old device deletes a session both records still have.
-  const both = base(); both.log.push(entry("x1", T, "pushup", [5]), entry("x2", T + 1, "squat", [6]));
-  const oldDel = { v: 4, areas: {}, log: [entry("x2", T + 1, "squat", [6])], deleted: [{ id: "x1", ts: T + hour }],
-    milestones: [{ id: "om1", ts: T + 2, type: "advance", areaId: "squat", step: 3 }], snapshots: [{ d: "2026-07-01", v: [1, 2, 3, 4, 5, 6] }] };
-  const rd = MODEL.reconcile(S(both), { status: "ok", raw: S(both) }, { status: "ok", raw: oldDel });
-  check("a delete made on the old device removes the session here too", !rd.state.log.some(e => e.id === "x1") && rd.state.deleted.some(t => t.id === "x1"));
-  check("…and the result is pushed, so the new record loses it as well", rd.push === true);
-  check("its milestones and snapshots arrive", rd.state.milestones.some(m => m.id === "om1") && rd.state.snapshots.some(sn => sn.d === "2026-07-01"));
-
-  // A freshly paired device (all defaults, unstamped) meets an old record
-  // full of choices: none of them may leak in, however recent.
-  const busy = { v: 4, areas: {}, log: [], settings: { restSeconds: 300, ghostBase: { d: "2026-07-01", v: [1, 1, 1, 1, 1, 1] } },
-    routine: { enabled: true, daysPerWeek: 6, sessionIndex: 4 }, prefsMts: T + 9 * hour };
-  const rf = MODEL.reconcile(S(base()), { status: "absent" }, { status: "ok", raw: busy });
-  const d = S(base());
-  check("a fresh device takes none of the old record's settings or routine",
-    J(rf.state.settings) === J(d.settings) && J(rf.state.routine) === J(d.routine) && J(rf.state.pm) === J(d.pm));
+  // Until milo-v37 a third argument merged in the old record of copies still
+  // on data v4. Whatever is passed there now is ignored.
+  const mine = base(); mine.settings.restSeconds = 120; mine.pm.restSeconds = T;
+  const oldRecord = { v: 4, areas: { squat: { step: 7, std: 1, mts: T + hour } }, log: [entry("old1", T + hour, "squat", [15])], prefsMts: T + 5 * hour };
+  const r = MODEL.reconcile(S(mine), { status: "absent" }, { status: "ok", raw: oldRecord });
+  check("its sessions don't come in", !r.state.log.some(e => e.id === "old1") && r.state.areas.squat.step !== 7);
+  check("the same answer as without it", J(r) === J(MODEL.reconcile(S(mine), { status: "absent" })));
 }
 
 section("an old copy of the app still running after the update");
@@ -159,7 +135,6 @@ section("sync decisions (reconcile)");
   check("…also when the version is a string", MODEL.reconcile(S(mine), { status: "ok", raw: { v: String(MODEL.MODEL_VERSION + 1), areas: {} } }, null).newer === true);
   check("unreadable cloud copy → blocked, never overwritten", MODEL.reconcile(S(mine), { status: "unreadable" }, null).blocked === true);
   check("cloud copy that isn't a state → blocked", MODEL.reconcile(S(mine), { status: "ok", raw: { v: 5, areas: [] } }, null).blocked === true);
-  check("an old record from a newer version is ignored, not fatal", !MODEL.reconcile(S(mine), { status: "absent" }, { status: "ok", raw: { v: 9, areas: {} } }).blocked);
 
   const cloud = S(mine);
   const more = clone(cloud); more.log.push(entry("a2", T + hour, "squat", [8]));
@@ -182,29 +157,20 @@ section("sync settles: after one round, the next has nothing to do");
   const gen = makeGen(777);
   const any = () => S(gen.rnd() < 0.5 ? gen.state5() : gen.state()) || base();
   // Records in the cloud are written by an app, so they are already clean
-  // (every entry has its id and time); the old one is in the v4 shape.
-  const asV4 = raw => {
-    const x = S(raw);
-    if (!x) return null;
-    return { v: 4, areas: x.areas, log: x.log.filter(e => !e.kind), settings: { restSeconds: x.settings.restSeconds, ghostBase: x.settings.ghostBase },
-      routine: { enabled: x.routine.split !== "off", daysPerWeek: Number(x.routine.split.slice(2)) || 3, sessionIndex: x.routine.sessionIndex },
-      snapshots: x.snapshots, milestones: x.milestones, deleted: x.deleted, prefsMts: Number(raw.prefsMts) || 0 };
-  };
+  // (every entry has its id and time).
   let bad = 0, n = 0;
   for (let i = 0; i < 300; i++) {
     const local = any();
     const cloudRaw = gen.rnd() < 0.8 ? S(gen.rnd() < 0.5 ? gen.state5() : gen.state()) : null;
     const cloud = cloudRaw ? { status: "ok", raw: cloudRaw } : { status: "absent" };
-    const oldRaw = gen.rnd() < 0.5 ? asV4(gen.state()) : null;
-    const legacy = oldRaw ? { status: "ok", raw: oldRaw } : null;
-    const r1 = MODEL.reconcile(local, cloud, legacy);
+    const r1 = MODEL.reconcile(local, cloud);
     if (!r1.state) continue;
     n++;
     const stored = r1.push ? r1.state : MODEL.sanitizeState(clone(cloud.raw));
-    const r2 = MODEL.reconcile(r1.state, { status: "ok", raw: clone(stored) }, legacy);
+    const r2 = MODEL.reconcile(r1.state, { status: "ok", raw: clone(stored) });
     if (r2.push || r2.changed) bad++;
   }
-  check("steady state for " + n + " random rounds (new and old formats, old record included)", bad === 0 && n > 200, bad + " rounds still had work");
+  check("steady state for " + n + " random rounds (new and old formats)", bad === 0 && n > 200, bad + " rounds still had work");
 }
 
 section("another tab saved (absorb)");

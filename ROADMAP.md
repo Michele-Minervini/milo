@@ -189,9 +189,9 @@ None committed — just a menu for later:
   `kind`), `gym`, `quick`, `body` — so gym tracking can build on it; settings
   merge per field via `pm` stamps; merge is commutative, idempotent and
   associative (tests/merge-test.js checks all three on random states). Sync
-  writes only `/u/<code>m5`; the old `/u/<code>` record is read-only and still
-  merged in (training only, never settings) whenever an old copy of the app
-  writes to it — until P7 retires that read (target: 60 days after cutover).
+  reads and writes only `/u/<code>m5`. The old `/u/<code>` record (data v4)
+  was also read, for its training, until P7 retired that read in milo-v37
+  (cutover 27 Sep 2026 + 60 days); it is left in the database untouched.
 - **Settings carried over from v4 never beat a v5 choice.** Migration stamps
   them at the old `prefsMts`, capped at `MODEL.MIGRATED_PREFS_MAX` (the v5
   release instant), and every v5 change is stamped after it (`stampPref`).

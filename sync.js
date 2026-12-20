@@ -58,12 +58,9 @@ var SYNC = (function () {
       var c = JSON.parse(raw);
       var url = normalizeURL(c && c.url);
       if (!url || !validCode(c && c.code)) return null;
-      return {
-        url: url, code: c.code, lastSync: Number(c.lastSync) || 0,
-        // When this device first wrote the v5 record, and the old record's
-        // updatedAt as of the last time its sessions were merged in.
-        cutAt: Number(c.cutAt) || 0, legacyAt: Number(c.legacyAt) || 0
-      };
+      // (Configs from before milo-v37 may also carry cutAt / legacyAt, the
+      // bookkeeping of the old record's read: no longer used, dropped here.)
+      return { url: url, code: c.code, lastSync: Number(c.lastSync) || 0 };
     } catch (e) { return null; }
   }
 
@@ -126,8 +123,10 @@ var SYNC = (function () {
     return "https://" + u.hostname;
   }
 
-  function recordURL(cfg, legacy) {
-    return cfg.url + "/u/" + cfg.code + (legacy ? "" : RECORD_SUFFIX) + ".json";
+  // The one record sync reads and writes. (Until milo-v37 the old-format
+  // record, /u/<code>, was also read, for copies of the app still on data v4.)
+  function recordURL(cfg) {
+    return cfg.url + "/u/" + cfg.code + RECORD_SUFFIX + ".json";
   }
 
   /* ---------- Pairing (carry the config to the second device) ---------- */
@@ -190,10 +189,9 @@ var SYNC = (function () {
        "ok"          raw is the stored state object
        "unreadable"  something is stored but it isn't a state we can read —
                      the caller must NOT overwrite it (it may be data from a
-                     newer app, a hand edit, or a partial write).
-     legacy: read the old-format record instead of the v5 one. */
-  function pull(cfg, legacy) {
-    return withTimeout(recordURL(cfg, legacy), {
+                     newer app, a hand edit, or a partial write). */
+  function pull(cfg) {
+    return withTimeout(recordURL(cfg), {
       method: "GET",
       headers: { "X-Firebase-ETag": "true" },
       cache: "no-store"
@@ -214,17 +212,6 @@ var SYNC = (function () {
         return { status: "ok", raw: parsed, etag: etag, updatedAt: Number(body.updatedAt) || 0 };
       });
     });
-  }
-
-  // The old record's updatedAt alone — a few bytes — so the whole old record
-  // is only downloaded when an older device has actually written to it.
-  // Resolves to a number, or null when there is no old record.
-  function legacyStamp(cfg) {
-    return withTimeout(cfg.url + "/u/" + cfg.code + "/updatedAt.json", { method: "GET", cache: "no-store" })
-      .then(function (res) {
-        if (!res.ok) throw httpError(res);
-        return res.json().then(function (v) { var n = Number(v); return (v === null || !isFinite(n)) ? null : n; });
-      });
   }
 
   // Writes the state. When an etag is supplied the write is conditional, so a
@@ -270,7 +257,6 @@ var SYNC = (function () {
     clearConfig: clearConfig,
     markSynced: markSynced,
     updateConfig: updateConfig,
-    legacyStamp: legacyStamp,
     RECORD_SUFFIX: RECORD_SUFFIX,
     makeCode: makeCode,
     normalizeURL: normalizeURL,

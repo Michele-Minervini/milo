@@ -55,10 +55,8 @@ function page(db) {
   {
     const db = fakeFirebase(); const SYNC = page(db).get("SYNC");
     await SYNC.pull(cfg());
-    await SYNC.pull(cfg(), true);
     await SYNC.push(cfg(), { v: 5, areas: {} }, null);
     check("data v5 lives at /u/<code>m5", db.calls[0] === "GET /u/" + CODE + "m5.json");
-    check("the old record is read at /u/<code>", db.calls[1] === "GET /u/" + CODE + ".json");
     check("writes only ever go to the v5 record", db.calls.filter(c => c.startsWith("PUT")).every(c => c === "PUT /u/" + CODE + "m5.json"));
     check("the v5 key still satisfies the rules' 20-character minimum", (CODE + SYNC.RECORD_SUFFIX).length >= 20);
   }
@@ -87,13 +85,13 @@ function page(db) {
     check("refused by the rules → a clear error", /security rules/.test(msg));
   }
 
-  section("the old record's timestamp");
+  section("only the one record (the old one's read is retired, milo-v37)");
   {
     const db = fakeFirebase(); const SYNC = page(db).get("SYNC");
-    check("no old record → null", (await SYNC.legacyStamp(cfg())) === null);
     db.data["/u/" + CODE + ".json"] = { blob: "{}", updatedAt: 777 };
-    check("old record → its updatedAt", (await SYNC.legacyStamp(cfg())) === 777);
-    check("read from just the timestamp, not the whole record", db.calls[db.calls.length - 1] === "GET /u/" + CODE + "/updatedAt.json");
+    await SYNC.pull(cfg());
+    check("a pull reads the m5 record and nothing else", db.calls.length === 1 && db.calls[0] === "GET /u/" + CODE + "m5.json", db.calls.join(" | "));
+    check("no reader for the old record is left", SYNC.legacyStamp === undefined);
   }
 
   section("writes");
@@ -112,7 +110,6 @@ function page(db) {
     db.hang = true;
     const msg = p => p.then(() => "resolved", e => e.message);
     check("reading gives up with a clear message", /took too long/.test(await msg(SYNC.pull(cfg()))));
-    check("so does the old record's timestamp", /took too long/.test(await msg(SYNC.legacyStamp(cfg()))));
     check("so does writing", /took too long/.test(await msg(SYNC.push(cfg(), { v: 5, areas: {} }, null))));
     let kind = "";
     try { await SYNC.pull(cfg()); } catch (e) { kind = e.kind; }
@@ -124,8 +121,10 @@ function page(db) {
     const db = fakeFirebase(); const t = page(db); const SYNC = t.get("SYNC");
     SYNC.setConfig(cfg());
     const mine = SYNC.getConfig();
-    check("config carries cutAt and legacyAt", mine.cutAt === 0 && mine.legacyAt === 0);
-    check("update applies when the stored pairing matches", SYNC.updateConfig(mine, { legacyAt: 5 }) && SYNC.getConfig().legacyAt === 5 && mine.legacyAt === 5);
+    check("config carries the address, the code and the last sync", JSON.stringify(Object.keys(mine)) === JSON.stringify(["url", "code", "lastSync"]));
+    SYNC.setConfig(Object.assign({}, mine, { cutAt: 4, legacyAt: 7 }));
+    check("…the old record's bookkeeping in an older config is dropped", !("cutAt" in SYNC.getConfig()) && !("legacyAt" in SYNC.getConfig()));
+    check("update applies when the stored pairing matches", SYNC.updateConfig(mine, { lastSync: 5 }) && SYNC.getConfig().lastSync === 5 && mine.lastSync === 5);
     // Another tab re-paired with a different code meanwhile.
     SYNC.setConfig({ url: mine.url, code: "ZzZzZzZzZzZzZzZzZzZzZzZz", lastSync: 0 });
     check("a stale tab's update is refused", SYNC.updateConfig(mine, { lastSync: 9 }) === false);

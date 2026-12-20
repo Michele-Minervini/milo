@@ -6735,15 +6735,6 @@
         '<p class="hint">One-off setup: make your own free database — four steps, under <strong>Cloud sync setup</strong> in the README — then paste the address from its <em>Data</em> tab above.</p>' +
         '<div class="copyrow"><input type="text" id="pairCode" placeholder="&#8230;or paste a sync link" aria-label="Sync link from your other device" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="btn" id="pairBtn">Connect</button></div>';
     }
-    // An older copy of the app is still writing the old-format record after
-    // this device moved on: its sessions still arrive here, but it can't see
-    // anything new, so it should be updated.
-    // Shown only while that is recent: once the other copy has updated it
-    // stops writing the old record, and the hint would otherwise stay forever.
-    var olderCopy = syncCfg.cutAt && syncCfg.legacyAt > syncCfg.cutAt && nowMs() - syncCfg.legacyAt < 3 * 86400000
-      ? '<p class="hint">An older copy of the app, on another device or tab, last synced on ' + esc(dateStr(syncCfg.legacyAt)) +
-        ". Its sessions still arrive here, but it can't see newer data: open it and reload it so it updates.</p>"
-      : "";
     var blocked = syncErrKind === "blocked"
       ? '<p class="warn">The copy in the cloud couldn\u2019t be read, so this device stopped syncing rather than overwrite it. ' +
         "If this device has all your training, you can replace the cloud copy with it.</p>" +
@@ -6763,8 +6754,7 @@
         '<span class="tb" aria-hidden="true" style="--area:var(--' + (space.pct >= 75 ? "danger" : "accent") + ')"><span class="tb-track"></span>' +
         '<span class="tb-fill" style="width:' + Math.min(100, Math.max(1, space.pct)) + '%"></span></span>' +
         (space.over ? SYNC_FULL_HTML : (space.pct >= 75
-          ? '<p class="hint">At 100% sync stops: each device keeps saving everything, but your devices stop sharing new workouts. Nothing to do yet; download a backup now and then.</p>' : "")) : "") +
-      olderCopy;
+          ? '<p class="hint">At 100% sync stops: each device keeps saving everything, but your devices stop sharing new workouts. Nothing to do yet; download a backup now and then.</p>' : "")) : "");
   }
 
   // Copies the app keeps by itself: the data as it was before the last update,
@@ -7478,29 +7468,15 @@
     return e;
   }
 
-  // The old-format record, only when an older device has written to it since
-  // its sessions were last merged in. Never fails the round: at worst the old
-  // record is simply skipped this time.
-  function legacyPull() {
-    return SYNC.legacyStamp(syncCfg).then(function (stamp) {
-      if (stamp === null || stamp === syncCfg.legacyAt) return null;
-      return SYNC.pull(syncCfg, true).then(function (res) {
-        res.stamp = stamp;
-        return res.status === "ok" ? res : null;
-      });
-    }).catch(function () { return null; });
-  }
-
   /* One pull → merge → push round, on the cloud record ("m5": the name is kept across data versions). The decision itself
      is MODEL.reconcile (pure, tested in Node); this only does the I/O around
      it. Resolves to true when anything changed locally. `triesLeft` covers
      the compare-and-set retry. */
   function syncRound(triesLeft) {
-    return Promise.all([SYNC.pull(syncCfg), legacyPull()]).then(function (res) {
-      var remote = res[0], legacy = res[1];
+    return SYNC.pull(syncCfg).then(function (remote) {
       // Anything off the network is untrusted: reconcile runs it through the
       // same validation as a restored backup file before merging.
-      var r = MODEL.reconcile(state, remote, legacy);
+      var r = MODEL.reconcile(state, remote);
       if (r.newer) {
         throw syncError("newer", "The app was updated on another device — reload here to keep syncing.");
       }
@@ -7508,12 +7484,12 @@
         throw syncError("blocked", "The cloud copy couldn't be read, so nothing was synced and nothing was overwritten.");
       }
 
-      var changed = false, savedOk = true;
+      var changed = false;
       if (r.changed) {
         state = r.state;
         TRAINING.useExercises(state.exercises, state.settings.circuit);
         applyingSync = true;
-        savedOk = saveState();
+        saveState();
         applyingSync = false;
         jumpRadar();
         changed = true;
@@ -7522,12 +7498,8 @@
         refresh();
         if (uiStack.length && !logPaneOpen()) renderSheet();
       }
-      // Only remember the old record as merged once its sessions are stored.
-      if (legacy && savedOk) SYNC.updateConfig(syncCfg, { legacyAt: legacy.stamp });
-
       if (!r.push) return changed;
       return SYNC.push(syncCfg, state, remote.etag).then(function () {
-        if (!syncCfg.cutAt) SYNC.updateConfig(syncCfg, { cutAt: nowMs() });
         return changed;
       }, function (err) {
         // Another device wrote between our read and our write — take its
@@ -7547,7 +7519,6 @@
     SYNC.push(syncCfg, state, null).then(function () {
       syncBusy = false; syncErr = ""; syncErrKind = "";
       SYNC.markSynced(syncCfg, nowMs());
-      if (!syncCfg.cutAt) SYNC.updateConfig(syncCfg, { cutAt: nowMs() });
       toast("Cloud copy replaced ✓");
       updateSyncUI();
       if (uiStack.length) renderSheet();

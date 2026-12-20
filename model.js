@@ -817,27 +817,16 @@ var MODEL = (function () {
 
   /* ---------- Sync decisions ---------- */
 
-  // The old-format cloud record (written by devices still on data v4) is read
-  // for its training — sessions, positions, milestones, deletions — but never
-  // for preferences: those now sync per field, and an old device's settings
-  // would otherwise reset newer choices.
-  function legacyForMerge(s) {
-    var out = {};
-    Object.keys(s).forEach(function (k) {
-      if (k !== "settings" && k !== "routine" && k !== "pm") out[k] = s[k];
-    });
-    return out;
-  }
-
   /* One sync round's decision, as a pure function.
        local   this device's (sanitized) state
        remote  { status: "absent" | "ok" | "unreadable", raw } for the cloud record
-       legacy  the same for the old-format record, or null when not fetched
+     (Until milo-v37 a third argument brought in the old-format record of
+     copies still on data v4; that read is retired.)
      Returns { newer } when the cloud holds data from a newer version (do
      nothing: this device must update first), { blocked } when the cloud copy
      can't be read (never overwrite what we can't read), otherwise
      { state, changed, push }. */
-  function reconcile(local, remote, legacy) {
+  function reconcile(local, remote) {
     var r = null;
     if (remote && remote.status === "unreadable") return { blocked: true };
     if (remote && remote.status === "ok") {
@@ -845,14 +834,8 @@ var MODEL = (function () {
       r = sanitizeState(remote.raw);
       if (!r) return { blocked: true };
     }
-    var l = null;
-    if (legacy && legacy.status === "ok" && !isNewer(legacy.raw)) {
-      var ls = sanitizeState(legacy.raw);
-      if (ls) l = legacyForMerge(ls);
-    }
     var m = local;
     if (r) m = merge(m, r);
-    if (l) m = merge(m, l);
     m = sanitizeState(m);
     var mJ = JSON.stringify(m);
     return { state: m, changed: mJ !== JSON.stringify(local), push: !r || JSON.stringify(r) !== mJ };
@@ -914,7 +897,6 @@ var MODEL = (function () {
     weighInWrite: weighInWrite,
     sanitizeExercise: sanitizeExercise,
     merge: merge,
-    legacyForMerge: legacyForMerge,
     reconcile: reconcile,
     absorb: absorb
   };
