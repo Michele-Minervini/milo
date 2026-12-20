@@ -2209,6 +2209,8 @@ p.lc-cap { margin: 6px 2px 0; font-size: 0.8rem; color: var(--muted); line-heigh
 .goalpane .qdate { margin: 4px 0 10px; }
 .goalpane .volrow { margin-top: 8px; }
 .gympane .gwhere { margin-top: 10px; }
+.gympane .gback { margin-top: 10px; }
+.gympane .gback .hint { margin: 0 0 6px; }
 .gympane .ghome { margin: 6px 2px 0; }
 
 /* ---------- The circuit: its exercises in order, their times ---------- */

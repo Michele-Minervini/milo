@@ -188,9 +188,25 @@
     var k = Number(state.settings.homeKg);
     return isFinite(k) && k >= 0 ? k : MODEL.DEFAULT_HOME_KG;
   }
-  // Where a new gym session is done: at home in home mode (with a gym split
-  // to be in it), else at the gym.
-  function placeNow() { return homeMode() && gymPlan() ? "home" : "gym"; }
+  // Where a new session of exId is done: at home in home mode (with a gym
+  // split to be in it), else at the gym — and at the gym whatever the mode
+  // for an exercise on a machine, a cable or a barbell (gymOnly): nobody
+  // has those at home, so logging one means you are back at the gym.
+  function placeNow(exId) { return homeMode() && gymPlan() && !gymOnly(exId) ? "home" : "gym"; }
+  var GYM_ONLY = { machine: true, cable: true, barbell: true };
+  function gymOnly(exId) {
+    var ex = exId ? TRAINING.exercise(exId) : null;
+    return !!ex && Object.prototype.hasOwnProperty.call(GYM_ONLY, ex.equip);
+  }
+  // Back to the gym: the same day of the split, its gym list and numbers.
+  // → whether that was saved.
+  function goGym() {
+    setPref("mode", "gym");
+    var ok = saveState();
+    refresh();
+    return ok;
+  }
+  var GYM_BACK = "Gym: the same day, your gym exercises and numbers";
 
   // Every preference change goes through here: the stamp lets each setting
   // sync on its own, so changing the rest timer on the phone can't undo a
@@ -1511,11 +1527,9 @@
     var home = m === "home";
     if (!gymPlan() || home === homeMode()) return;
     if (home) { openHome(); return; }
-    setPref("mode", "gym");
-    var ok = saveState();
-    refresh();
+    var ok = goGym();
     focusIn($("#today"), '[data-mode="gym"]');
-    toast(!ok ? notSavedMsg() : "Gym: the same day, your gym exercises and numbers");
+    toast(!ok ? notSavedMsg() : GYM_BACK);
   }
 
   // Today is another day of the split than the one worked out: kept for
@@ -4000,7 +4014,7 @@
   }
 
   function exRowHTML(ex) {
-    var at = placeNow(), last = TRAINING.lastSession(state.log, ex.id, { at: at });
+    var at = placeNow(ex.id), last = TRAINING.lastSession(state.log, ex.id, { at: at });
     var lastGym = !last && at === "home" && TRAINING.homeApart(ex.id) ? TRAINING.lastSession(state.log, ex.id, {}) : null;
     var when = last ? dayLabel(last.ts) : "";
     var sub = last ? (when === "Today" ? "Today" : "Last " + esc(when)) + ": " + esc(lastSetsText(ex, last))
@@ -4184,7 +4198,7 @@
   // at: where the session is done ("home" or "gym"; unless given, where a
   // new one would be: placeNow).
   function gymSuggestion(exId, excludeId, at) {
-    try { return TRAINING.suggest(exId, state.log, nowMs(), { exclude: excludeId, at: at || placeNow(), cap: homeKg() }); } catch (e) { return null; }
+    try { return TRAINING.suggest(exId, state.log, nowMs(), { exclude: excludeId, at: at || placeNow(exId), cap: homeKg() }); } catch (e) { return null; }
   }
   // Today's sheet as a copy of last time: one unticked row per set of that
   // session — its weight, its warm-up mark, and the reps to aim for as the
@@ -4192,7 +4206,7 @@
   // suggestion. [] when there is no earlier session to copy.
   function gymPlanRows(ex, exId, excludeId, at) {
     var plan = null;
-    try { plan = TRAINING.planRows(exId, state.log, nowMs(), { exclude: excludeId, at: at || placeNow(), cap: homeKg() }); } catch (e) { plan = null; }
+    try { plan = TRAINING.planRows(exId, state.log, nowMs(), { exclude: excludeId, at: at || placeNow(exId), cap: homeKg() }); } catch (e) { plan = null; }
     return (plan || []).map(function (p) {
       return { kg: hasKg(ex) ? String(fmtW(p.kg || 0)) : "", reps: "", done: false, warm: !!p.warm, hint: p.reps };
     });
@@ -4239,7 +4253,7 @@
     var entry = editId ? entryById(editId) : null;
     if (editId && (!entry || entry.kind !== "gym")) return;
     // at: where it is done — the entry's place, else where a new one is.
-    var d = { exId: exId, entryId: null, date: k.today, pick: false, rows: [], note: "", dirty: false, at: placeNow() };
+    var d = { exId: exId, entryId: null, date: k.today, pick: false, rows: [], note: "", dirty: false, at: placeNow(exId) };
     if (entry) {
       d.entryId = entry.id;
       d.date = dateStr(entry.ts);
@@ -4571,6 +4585,10 @@
       // Where: shown in home mode, and for anything done at home.
       (homeMode() || d.at === "home" ? '<div class="chips gwhere" role="group" aria-label="Where">' + place("gym", "At the gym") + place("home", "&#127968; At home") + "</div>" +
         (apart ? '<p class="hint ghome">Done at home: kept apart from your gym records, chart and suggestions.</p>' : "") : "") +
+      // Home mode, and an exercise only the gym has: logged there, and the
+      // way back to the gym's plan one tap away.
+      (homeMode() && d.at === "gym" && gymOnly(d.exId) ? '<div class="gback"><p class="hint">Machines, cables and barbells are at the gym, so this one is logged there. Back at the gym?</p>' +
+        '<button class="btn" id="gymBackBtn" type="button">Switch to Gym</button></div>' : "") +
       (last ? '<p class="glast"><b>Last time' + (apart ? " at home" : "") + "</b> &middot; " + esc(dayLabel(last.ts)) + ": " + esc(lastSetsText(ex, last)) + "</p>" : "") +
       (lastGym ? '<p class="glast"><b>Last time at the gym</b> &middot; ' + esc(dayLabel(lastGym.ts)) + ": " + esc(lastSetsText(ex, lastGym)) + "</p>" : "") +
       '<div id="gymRec">' + gymRecHTML(d, ex) + "</div>" +
@@ -4776,6 +4794,13 @@
         renderSheet();
         focusIn($("#sheet"), '.gday[data-day="' + m + '"]');
       });
+    });
+    var backB = $("#gymBackBtn", sheet);
+    if (backB) backB.addEventListener("click", function () {
+      readGymInputs(sheet);
+      var ok = goGym();
+      renderSheet();
+      toast(ok ? GYM_BACK : notSavedMsg());
     });
     // Where it was done. A saved entry is saved again with it; a new sheet
     // with nothing typed yet starts over from that place's last time.
@@ -6403,9 +6428,7 @@
       state.log.forEach(function (e, i) {
         if (Object.prototype.hasOwnProperty.call(back, e.id)) state.log[i] = Object.assign({}, back[e.id], { mts: MODEL.stamp(e.mts) });
       });
-      setPref("mode", "gym");
-      var ok2 = saveState();
-      refresh();
+      var ok2 = goGym();
       renderSheet();
       toast(ok2 ? "Back to the gym, as before" : notSavedMsg());
     });
@@ -6445,12 +6468,10 @@
     if (onB) onB.addEventListener("click", function () { goHome(homeSince || quickDays().today); });
     var offB = $("#homeOffBtn", sheet);
     if (offB) offB.addEventListener("click", function () {
-      setPref("mode", "gym");
-      var ok = saveState();
-      refresh();
+      var ok = goGym();
       uiStack.pop();
       renderSheet();
-      toast(ok ? "Gym: the same day, your gym exercises and numbers" : notSavedMsg());
+      toast(ok ? GYM_BACK : notSavedMsg());
     });
   }
 
@@ -7224,9 +7245,7 @@
           var m = b.getAttribute("data-setmode");
           if ((m === "home") === homeMode()) return;
           if (m === "home") { openHome(); return; }
-          setPref("mode", "gym");
-          var ok = saveState();
-          refresh();
+          var ok = goGym();
           renderSheet();
           focusIn($("#sheet"), '[data-setmode="' + m + '"]');
           if (!ok) toast(notSavedMsg());

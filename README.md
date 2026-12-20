@@ -51,7 +51,9 @@ Four tabs along the bottom, with **＋ Log** in the middle of them:
   gym numbers, with the reps a heavier gym weight is worth at the dumbbell's.
   Switching to Home asks since when, and marks what you logged since that day
   as home (Undo puts it back). Which day a date was is the same in both
-  modes, so switching never moves the day. **Kilos moved at home** on Today
+  modes, so switching never moves the day. Back at the gym without
+  switching? An exercise on a machine, a cable or a barbell is logged at the
+  gym even in Home mode, and its sheet offers **Switch to Gym**. **Kilos moved at home** on Today
   adds up reps × kg of home sessions (a push-up counts about two thirds of
   your body weight, a decline push-up a little more, a pull-up or a dip all
   of it): today against the last home session of the same day, this week
